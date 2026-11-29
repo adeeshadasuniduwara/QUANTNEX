@@ -957,11 +957,13 @@ Depth snapshots and diff-depth updates are now de-duplicated within their stream
 
 PR [#322](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/322) merged to `main` as `84db025352679dcf46dad585cf254cc60f4c1782`. PR and post-merge CI passed **693 tests on Python 3.12** and **693 tests on Python 3.14**, plus compile/schema and Web checks. The replay now retains a new stream session's depth snapshot and diff even when their update IDs overlap the preceding session, while aggregate-trade IDs remain de-duplicated across sessions. This is data-integrity/replay correctness only, not predictive uplift.
 
-The latest inspected live smoke run (2026-11-27) discovered 1,381 eligible Spot pairs and completed a rotating 20-pair sample with 20 WAIT, no Spot provider errors, and one independent USDCUSDT aggTrade + sequence-valid L2 probe READY. Its CVD remained bounded since stream seed. USDⓈ-M returned HTTP 451 before discovery; COIN-M remains unsupported. No local retained Spot archive was found in the Library, so raw-event OOS and order-flow ablation metrics remain unverified.
+The latest independently verified scheduled live smoke run (2026-11-28, run `46127980928`) discovered 1,381 eligible Spot pairs and completed a rotating 20-pair sample with 20 WAIT, no Spot provider errors, and one independent USDCUSDT aggTrade + sequence-valid L2 probe READY. Its CVD remained bounded since stream seed. USDⓈ-M returned HTTP 451 before discovery; COIN-M remains unsupported. No local retained Spot archive was found in the Library, so raw-event OOS and order-flow ablation metrics remain unverified.
 
 Next core work: validate a real retained Spot archive and run same-fold cost-adjusted ablations; separately audit the existing bounded USDⓈ-M capture/derivatives modules for integration into the Futures signal engine, with public-provider access and Futures replay tests as hard requirements.
 
-## C34 — USDⓈ-M Order Flow signal gate (2026-11-29, pending CI)
+## C34 — USDⓈ-M Order Flow signal gate (2026-11-29, merged PR #325)
+
+- PR [#325](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/325) squash-merged to `main` as `afa24febc995757eadea9a40076c8ebb00b5bb5f`. Pre-merge CI passed 709 tests on Python 3.12 and 709 on Python 3.14, schema validation passed, and the Web check passed. Main contains the merge commit. The available connector returned no post-merge status contexts; do not claim a separate post-merge Actions run.
 
 - Futures candle candidates now require their own live USDⓈ-M aggTrade + sequence-validated L2 snapshot before a directional signal can be emitted.
 - The Futures manager retains its five-stream cap but adds on-demand LRU leases for any active symbol discovered by the USDⓈ-M exchange metadata adapter. A leased stream cannot be evicted; if all five slots are leased, the request returns explicit NOT_READY. LRU eviction now waits for pending recorder tasks and drains the full per-symbol raw-event queue; a persistence failure blocks eviction and retains queued events. Deterministic tests cover a 300-event backlog and a failed-persistence retry.

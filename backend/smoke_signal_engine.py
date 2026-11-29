@@ -370,7 +370,7 @@ async def _run_usdm(
                     failures += 1
                 print(
                     f"[FUTURES UNAVAILABLE] Binance USDⓈ-M returned HTTP {exc.status_code} "
-                    "during market-data or Order Flow retrieval; stopping the Futures sample "
+                    "during candle retrieval or Order Flow retrieval; stopping the Futures sample "
                     f"after {successful} completed scan(s). This is a provider restriction, not a WAIT."
                 )
                 break

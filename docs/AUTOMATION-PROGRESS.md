@@ -1736,7 +1736,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 **Branch:** `fix/usdm-orderflow-signal-gate-c34-20261129`  
 **Base:** latest inspected `main` at `1cdee076c7c4ccb4d0a6fc846313cba34a658b4e`  
-**Status:** implementation in progress; CI and full PR review pending.
+**Status:** implementation in progress; first CI run exposed one smoke-diagnostic assertion mismatch, corrected on branch; rerun and full review pending.
 
 ### Repository inspection
 - Checked latest `main`, open pull requests/issues, recent Actions runs, current Futures signal engine, USDⓈ-M market-data adapter, stream/manager, recorder, smoke runner and related tests.
@@ -1770,6 +1770,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 - `docs/ORDER_FLOW_PHASE4_USDM_FUTURES.md`
 
 ### Validation / blockers
+- First PR Actions attempt on commit `b214c0173a1e04575906f5e3c315fd3ec47e424b` failed one stale output-string assertion in `test_usdm_http_451_during_candle_scan_stops_remaining_futures_pairs`; 706 other backend tests passed on each Python version, and the schema suite had the same single failure. The provider classification itself was correct; the diagnostic was broadened from candle-only wording to candle-or-Order-Flow wording. Follow-up commit `e593283aa04739402a576fb1f98fdc9cf4349dd2` restores the existing candle phrase while retaining Order Flow coverage. Capability-matrix aggTrade `m` semantics were also corrected.
 - No repository-local test runtime was available in this automation environment; GitHub Actions PR checks are required before merge.
 - The latest public USDⓈ-M runner access is blocked by HTTP 451. This prevents live Futures stream validation and does not count as a signal WAIT.
 - Current USDⓈ-M stream reports observed rolling delta, not CVD/full-session delta; OI is not integrated; forceOrder is sampled only; LIMIT fill modelling and COIN-M remain unsupported.

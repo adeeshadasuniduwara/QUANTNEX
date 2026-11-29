@@ -109,6 +109,8 @@ def test_usdm_replay_deduplicates_symbol_global_trade_ids_across_reconnects():
     assert result["cvd_value"] == pytest.approx(1.0)
     assert result["duplicate_trade_count"] == 1
     assert result["stream_session_count"] == 2
+    assert result["cvd_status"] == "COMPLETE_SINCE_STATE_SEED"
+    assert result["cvd_scope"] == "SINCE_STATE_SEED"
     assert result["session_delta"] is None
     assert result["session_delta_coverage_complete"] is False
 
@@ -136,7 +138,6 @@ def test_usdm_replay_rest_gap_backfill_recovers_cvd_and_pending_live_trades():
         _trade(402, 3, received=BASE_UTC_MS + 4_100),
         _trade(403, 4, received=BASE_UTC_MS + 4_200),
         _backfill(401, 2, received=BASE_UTC_MS + 4_300),
-        _backfill(402, 3, received=BASE_UTC_MS + 4_301),
     ]
     result = replay_usdm_order_flow_events(
         "BTCUSDT", events,

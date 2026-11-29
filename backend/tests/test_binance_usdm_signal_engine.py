@@ -63,6 +63,7 @@ def futures_symbol_info():
         "filters": {
             "PRICE_FILTER": {"tickSize": "0.01", "minPrice": "0.01", "maxPrice": "1000000"},
             "LOT_SIZE": {"stepSize": "0.001", "minQty": "0.001"},
+            "MARKET_LOT_SIZE": {"stepSize": "0.01", "minQty": "0.01"},
             "MIN_NOTIONAL": {"notional": "5"},
         },
     }
@@ -112,6 +113,8 @@ def test_futures_engine_uses_validated_candles_and_live_order_flow(monkeypatch):
     assert result["signal"]["entry"] == 100.02
     assert result["signal"]["stop_loss"] == 99.0
     assert result["signal"]["execution_quality"]["accepted"] is True
+    assert result["signal"]["execution_quality"]["step_size"] == "0.01"
+    assert result["signal"]["execution_quality"]["min_quantity"] == "0.01"
     assert result["order_flow"]["accepted"] is True
     assert result["order_flow"]["cvd_status"] == "UNAVAILABLE_NOT_RETAINED_BY_CURRENT_USDM_STREAM"
     assert result["execution_enabled"] is False

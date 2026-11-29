@@ -11,6 +11,7 @@ from app.binance_usdm_order_flow import MARKET_TYPE
 
 SESSION_A = "0123456789abcdef0123456789abcdef"
 SESSION_B = "abcdef0123456789abcdef0123456789"
+BASE_UTC_MS = 1795910400000  # 2026-11-29T00:00:00Z
 
 
 def _trade(trade_id, quantity, *, received, maker=False, session=SESSION_A, price="100"):
@@ -82,9 +83,9 @@ def _depth(session, first, last, previous, *, received, bids=None, asks=None):
 
 def test_usdm_replay_computes_aggressor_cvd_and_utc_session_delta_from_anchor():
     events = [
-        _trade(100, 2, received=1_000, price="100"),
-        _trade(101, 1, received=1_100, maker=True, price="101"),
-        _trade(102, 3, received=1_200, price="99"),
+        _trade(100, 2, received=BASE_UTC_MS + 1_000, price="100"),
+        _trade(101, 1, received=BASE_UTC_MS + 1_100, maker=True, price="101"),
+        _trade(102, 3, received=BASE_UTC_MS + 1_200, price="99"),
     ]
     result = replay_usdm_order_flow_events(
         "BTCUSDT", events,
@@ -114,9 +115,9 @@ def test_usdm_replay_deduplicates_symbol_global_trade_ids_across_reconnects():
 
 def test_usdm_replay_trade_id_gap_keeps_cvd_and_session_delta_incomplete():
     events = [
-        _trade(300, 1, received=3_000),
-        _trade(302, 3, received=3_100),
-        _trade(303, 1, received=3_200),
+        _trade(300, 1, received=BASE_UTC_MS + 3_000),
+        _trade(302, 3, received=BASE_UTC_MS + 3_100),
+        _trade(303, 1, received=BASE_UTC_MS + 3_200),
     ]
     result = replay_usdm_order_flow_events(
         "BTCUSDT", events,
@@ -131,11 +132,11 @@ def test_usdm_replay_trade_id_gap_keeps_cvd_and_session_delta_incomplete():
 
 def test_usdm_replay_rest_gap_backfill_recovers_cvd_and_pending_live_trades():
     events = [
-        _trade(400, 1, received=4_000),
-        _trade(402, 3, received=4_100),
-        _trade(403, 4, received=4_200),
-        _backfill(401, 2, received=4_300),
-        _backfill(402, 3, received=4_301),
+        _trade(400, 1, received=BASE_UTC_MS + 4_000),
+        _trade(402, 3, received=BASE_UTC_MS + 4_100),
+        _trade(403, 4, received=BASE_UTC_MS + 4_200),
+        _backfill(401, 2, received=BASE_UTC_MS + 4_300),
+        _backfill(402, 3, received=BASE_UTC_MS + 4_301),
     ]
     result = replay_usdm_order_flow_events(
         "BTCUSDT", events,

@@ -1785,3 +1785,30 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 3. Integrate OI/funding/liquidation context only after provenance, sampling and retention tests; keep forceOrder explicitly non-total.
 4. Add a realistic Futures LIMIT fill/partial-fill paper model before any LIMIT entry can be considered.
 5. Run chronological cost-adjusted OOS and ablation evaluation; do not claim edge improvement from deterministic fixtures.
+
+## C35 follow-up — USDⓈ-M universe eligibility filter (2026-11-29)
+
+**Branch:** `fix/usdm-universe-filter-unsupported-contracts-20261129`
+**Base:** `main` at `2bd8851199c5184745321bed28543fdf0d4ec0cb` (C34 documentation follow-up merge)
+**Status:** implementation and deterministic tests added; CI and PR review pending.
+
+### Finding
+- `get_binance_usdm_symbol_info()` previously filtered only `status=TRADING` and `contractType=PERPETUAL`. Binance Futures exchangeInfo can also return active index and premarket underlyings and perpetuals quoted in assets the engine's USD-equivalent cost model does not support. The later MARKET gate rejected unsupported quote assets, but unsupported index/premarket rows could reach the analysis and Order Flow path.
+- A Binance connector exchangeInfo response was timestamped `2026-11-28T07:48:36Z` and was about 23.8 hours old at inspection. It showed 567 active PERPETUAL rows, of which 8 were INDEX/PREMARKET or quoted in BTC/USD1/U; 559 were COIN-backed USDT/USDC candidates (519 USDT, 40 USDC). This is a stale snapshot only; it is not reported as a current live universe count.
+
+### Changes
+- Restrict the dynamic USDⓈ-M signal universe to `status=TRADING`, `contractType=PERPETUAL`, `underlyingType=COIN`, and quote asset `USDT` or `USDC`.
+- Persist `underlying_type` and `underlying_sub_type` in symbol metadata and repeat the contract-class guard at MARKET entry selection.
+- Extend deterministic metadata fixtures for INDEX, PREMARKET, dated, non-trading, unsupported-quote and missing-underlying rows; update Futures signal-entry fixtures to include required exchange metadata.
+- Update capability matrix, Futures signal-engine scope and roadmap with explicit exclusions and live-data provenance.
+
+### Independent read-only Binance connector spot check
+- BTCUSDT compressed aggregate trades: 1,000 events from 2026-11-29 07:34:38.933Z to 07:37:03.672Z; observed 61.532 BTC aggressive-buy and 45.243 BTC aggressive-sell volume, delta +16.289 BTC, delta ratio +0.1526. This is a bounded sample, not complete CVD/session delta.
+- REST L2 returned 20 bid and 20 ask levels; best bid 59,500.50, best ask 59,500.60. This was a REST snapshot, not a sequence-validated streaming book.
+- Mark/index/funding response time 07:37:04Z and OI response time 07:36:57.730Z were fresh at inspection. These connector results confirm public endpoint access through the Binance connector only, not QUANTNEX runner integration.
+- The GitHub Actions runner's USDⓈ-M exchangeInfo request remains HTTP 451. The scheduled workflow run list for 2026-11-29 could not be enumerated with the available GitHub connector; the last durable verified scheduled run remains 2026-11-28 (#46127980928).
+
+### Next
+1. Run C35 backend tests and CI; inspect the full diff and merge only after all relevant checks pass.
+2. Re-run the live USDⓈ-M universe scan from a reachable application runner and record a fresh exchangeInfo serverTime before reporting counts.
+3. Continue Futures CVD/session-delta replay, then OI/funding/liquidation integration and LIMIT fill modelling; keep paper-only safety.

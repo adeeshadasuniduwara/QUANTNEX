@@ -34,3 +34,11 @@
 - Aggregated public data cannot identify a participant or prove iceberg replenishment/spoofing intent.
 - Absorption, repeated executions and liquidity pulls remain low-confidence observed context, not guaranteed trade signals.
 - No live exchange end-to-end or Render deployment is claimed until verified in the running environment.
+
+## C34 follow-up — signal integration boundary (2026-11-29)
+
+The candle-only Futures signal path has been upgraded to require an on-demand USDⓈ-M aggTrade + L2 gate for each candle candidate. The capture manager can lease any active exchangeInfo symbol through a bounded five-stream LRU pool; it does not stream the full Futures universe simultaneously. Direction requires observed 60-second aggressor delta and top-20 L2 depth imbalance to agree, with fresh trade/depth observations, a continuous snapshot/pu chain, <=10 bps spread, and >=5,000 quote units on both sides.
+
+A qualifying Futures candidate may produce a MARKET reference at the current best ask/bid only after tick-size, order-type and estimated cost checks. The current fee/slippage defaults are estimates and must be replaced by the user's fee tier before any future execution consideration. No LIMIT fill model exists, so a failed MARKET gate returns WAIT. Quantity is not chosen, so lot/min-notional quantity validation is explicitly not complete.
+
+CVD, complete UTC-session delta, integrated OI, total liquidation volume and COIN-M are not claimed. Futures HTTP status codes 403/418/429/451 are preserved as provider failures. The GitHub runner's latest inspected USDⓈ-M exchangeInfo request returned HTTP 451; live Futures validation is still blocked.

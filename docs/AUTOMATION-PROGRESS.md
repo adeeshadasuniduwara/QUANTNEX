@@ -1736,7 +1736,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 **Branch:** `fix/usdm-orderflow-signal-gate-c34-20261129`  
 **Base:** latest inspected `main` at `1cdee076c7c4ccb4d0a6fc846313cba34a658b4e`  
-**Status:** implementation in progress; first CI run exposed one smoke-diagnostic assertion mismatch, corrected on branch; latest rerun passed before the persistence-drain follow-up; new persistence tests and final rerun are pending.
+**Status:** implementation complete; PR #325 is awaiting final CI after the persistence-drain follow-up and merge review.
 
 ### Repository inspection
 - Checked latest `main`, open pull requests/issues, recent Actions runs, current Futures signal engine, USDⓈ-M market-data adapter, stream/manager, recorder, smoke runner and related tests.
@@ -1772,14 +1772,14 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 ### Validation / blockers
 - First PR Actions attempt on commit `b214c0173a1e04575906f5e3c315fd3ec47e424b` failed one stale output-string assertion in `test_usdm_http_451_during_candle_scan_stops_remaining_futures_pairs`; 706 other backend tests passed on each Python version, and the schema suite had the same single failure. The provider classification itself was correct; the diagnostic was broadened from candle-only wording to candle-or-Order-Flow wording. Follow-up commit `e593283aa04739402a576fb1f98fdc9cf4349dd2` restores the existing candle phrase while retaining Order Flow coverage. Capability-matrix aggTrade `m` semantics were also corrected.
 - Second code review found that an LRU eviction could remove a stopped stream before its asynchronous recorder task finished; a failed persistence callback could then lose its requeued raw events. The manager now awaits symbol persistence and drains the entire remaining queue before eviction; it refuses eviction and retains queued events if persistence still fails. Added 300-event backlog and forced database-failure/retry tests. Commits `d46a04c74d6f04edf95a5402187741cd6ad45ed9` and `d244931871d6970be6a79b4aedc56ccad4f43f64` contain the fix and tests.
-- No repository-local test runtime was available in this automation environment; GitHub Actions PR checks are required before merge.
+- Final inspected Actions runs after the persistence-drain follow-up: Backend CI [#46238346943](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46238346943) passed **709 tests on Python 3.12**; Backend/Web CI [#46238347004](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46238347004) passed **709 tests on Python 3.12 and 709 tests on Python 3.14**, plus `web-check`; schema validation also passed 709 tests. These checks are green for head `64677500e1a0d8dee7a0afff3d7e48a1f9d13334`.
 - The latest public USDⓈ-M runner access is blocked by HTTP 451. This prevents live Futures stream validation and does not count as a signal WAIT.
 - Current USDⓈ-M stream reports observed rolling delta, not CVD/full-session delta; OI is not integrated; forceOrder is sampled only; LIMIT fill modelling and COIN-M remain unsupported.
 - No profitability, win-rate improvement or production-readiness claim is made.
 
 ### Exact next steps
-1. Run C34 CI and review all changed files/diff.
-2. If checks pass and PR is mergeable, merge and verify post-merge main.
+1. Reconfirm PR #325 head checks, latest-main base, mergeability and full diff; merge only if those remain green.
+2. Verify the merge commit on main and run post-merge checks.
 3. When a reachable USDⓈ-M public runner is available, validate dynamic symbol discovery, live on-demand stream readiness and error classification.
 4. Build Futures CVD/session-delta replay from raw archive with reconnect/gap/seed continuity tests; integrate OI/funding/liquidation context only after provenance and retention tests.
 5. Add a validated LIMIT fill/partial-fill model before any Futures LIMIT entry is allowed.

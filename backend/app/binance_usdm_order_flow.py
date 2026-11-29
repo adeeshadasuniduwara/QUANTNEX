@@ -50,6 +50,65 @@ def normalize_usdm_agg_trade(symbol: str, payload: dict[str, Any], *, received_a
     return {"market_type":MARKET_TYPE,"symbol":symbol,"event_type":"aggTrade","event_key":str(trade_id),
         "event_time_ms":event_ms,"received_at_ms":receive_ms,"payload":{"a":trade_id,"p":str(payload["p"]),"q":str(payload["q"]),"T":event_ms,"m":maker}}
 
+def normalize_usdm_depth_snapshot(symbol: str, payload: dict[str, Any], *, received_at_ms: int) -> dict[str, Any]:
+    """Normalize a REST depth snapshot as a replay anchor for one stream session.
+
+    REST depth snapshots have no exchange event timestamp. Their causal replay
+    time is therefore the local receive timestamp, and the session ID is added
+    by the stream adapter before persistence.
+    """
+    symbol = _symbol(symbol)
+    if not isinstance(payload, dict):
+        raise FuturesOrderFlowError("Futures depth snapshot payload must be an object.")
+    try:
+        last_id = _integer(payload["lastUpdateId"], "snapshot last update ID")
+        bids_raw, asks_raw = payload["bids"], payload["asks"]
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise FuturesOrderFlowError("Futures depth snapshot requires lastUpdateId, bids and asks.") from None
+    receive_ms = _timestamp(received_at_ms, "snapshot receive time")
+
+    def normalize_side(rows: Any) -> list[list[str]]:
+        if not isinstance(rows, list):
+            raise FuturesOrderFlowError("Futures snapshot side must be an array.")
+        result: list[list[str]] = []
+        seen: set[float] = set()
+        for level in rows:
+            if not isinstance(level, (list, tuple)) or len(level) < 2:
+                raise FuturesOrderFlowError("Futures snapshot level must contain price and quantity.")
+            try:
+                price, quantity = float(level[0]), float(level[1])
+            except (TypeError, ValueError, OverflowError):
+                raise FuturesOrderFlowError("Futures snapshot level is not numeric.") from None
+            if not math.isfinite(price) or not math.isfinite(quantity) or price <= 0 or quantity < 0:
+                raise FuturesOrderFlowError("Futures snapshot level is outside valid bounds.")
+            if price in seen:
+                raise FuturesOrderFlowError("Futures snapshot contains a duplicate price level.")
+            seen.add(price)
+            if quantity > 0:
+                result.append([str(level[0]), str(level[1])])
+        return result
+
+    bids = normalize_side(bids_raw)
+    asks = normalize_side(asks_raw)
+    if not bids or not asks:
+        raise FuturesOrderFlowError("Futures depth snapshot requires non-empty bid and ask sides.")
+    best_bid = max(float(level[0]) for level in bids)
+    best_ask = min(float(level[0]) for level in asks)
+    if best_bid >= best_ask:
+        raise FuturesOrderFlowError("Futures depth snapshot is crossed or locked.")
+    return {
+        "market_type": MARKET_TYPE,
+        "symbol": symbol,
+        "event_type": "depthSnapshot",
+        "event_key": str(last_id),
+        "event_time_ms": receive_ms,
+        "received_at_ms": receive_ms,
+        "sequence_first": last_id,
+        "sequence_last": last_id,
+        "payload": {"lastUpdateId": last_id, "bids": bids, "asks": asks},
+    }
+
+
 def normalize_usdm_depth_update(symbol: str, payload: dict[str, Any], *, received_at_ms: int) -> dict[str, Any]:
     """Normalize a Binance USD-M diff-depth event including its pu sequence link."""
     symbol = _symbol(symbol)

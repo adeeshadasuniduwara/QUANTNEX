@@ -544,3 +544,45 @@ def test_usdm_http_429_during_order_flow_stops_remaining_futures_pairs(monkeypat
     assert "[FUTURES UNAVAILABLE]" in output
     assert "HTTP 429" in output
     assert "not a WAIT" in output
+
+
+def test_usdm_smoke_counts_not_ready_order_flow_as_failure_not_successful_wait(monkeypatch, capsys):
+    import smoke_signal_engine as smoke
+
+    async def fake_spot_universe():
+        return ["BTCUSDT"]
+
+    async def fake_spot_build(*_args):
+        return {"provider": "Binance Spot", "signal": None, "confluence_score": 0}
+
+    async def fake_usdm_universe():
+        return ["BTCUSDT"]
+
+    async def fake_usdm_analyze(*_args, **_kwargs):
+        return {
+            "market_type": "BINANCE_USDM_FUTURES",
+            "status": "WAIT",
+            "signal": None,
+            "confluence_score": 8,
+            "message": "WAIT — Futures Order Flow is not ready.",
+            "order_flow": {
+                "status": "NOT_READY",
+                "accepted": False,
+                "reason": "Waiting for fresh aggTrade and sequence-valid L2.",
+            },
+        }
+
+    monkeypatch.setattr(smoke, "get_binance_spot_symbols", fake_spot_universe)
+    monkeypatch.setattr(smoke, "build_signal", fake_spot_build)
+    monkeypatch.setattr(smoke, "get_binance_usdm_symbols", fake_usdm_universe)
+    monkeypatch.setattr(smoke, "analyze_usdm_futures_signal", fake_usdm_analyze)
+
+    result = asyncio.run(_run(
+        None, 8, universe_sample_size=1, sample_day=0,
+        include_usdm=True, usdm_universe_sample_size=1,
+    ))
+    output = capsys.readouterr().out
+    assert result == 1
+    assert "[FUTURES ORDER FLOW INCOMPLETE]" in output
+    assert "0 successful scan(s)" in output
+    assert "1 provider/error failure(s)" in output

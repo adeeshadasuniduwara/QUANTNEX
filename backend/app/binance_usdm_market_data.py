@@ -123,7 +123,6 @@ async def get_binance_usdm_symbol_info(force_refresh: bool = False) -> dict[str,
             symbols[symbol] = {
                 "symbol": symbol,
                 "base_asset": str(row.get("baseAsset") or "").upper(),
-                "quote_asset": str(row.get("quoteAsset") or "").upper(),
                 "margin_asset": str(row.get("marginAsset") or "").upper(),
                 "quote_asset": quote_asset,
                 "status": row.get("status"),

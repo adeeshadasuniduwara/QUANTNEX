@@ -32,3 +32,15 @@
 - No leverage selection, account access, API-key requirement, order placement, or auto-trading. Futures signals are monitor-only and execution remains disabled.
 - The GitHub runner's latest live provider probe returned HTTP 451 for USDⓈ-M exchangeInfo. Deterministic fixtures validate the local logic, but live Futures stream readiness and market coverage remain unverified until a reachable public provider run succeeds.
 - Candle confluence scores are rule-match rankings, not probabilities or verified win rates. No profitability claim is made without chronological, cost-adjusted out-of-sample and paper evidence.
+
+
+## Raw archive and causal replay — C36
+
+- Each USDⓈ-M stream bootstrap now archives its REST depth snapshot before any buffered diff-depth event. Snapshot event time is the local receive time because Binance's REST snapshot has no exchange event timestamp; the original `lastUpdateId` is retained as the sequence anchor.
+- Depth snapshot and diff event keys are scoped as `stream_session_id:update_id`. This is required because the shared raw-event table's unique key does not include `stream_session_id`; identical update IDs after reconnect must not collapse into one stored row.
+- The recorder validates snapshot source, receive-time semantics, non-empty/non-crossed sides, sequence metadata, and session-scoped identity. It accepts explicit `REST_GAP_BACKFILL` provenance for aggregate trades only; no automatic Futures backfill collector is claimed by this phase.
+- `backend/app/binance_usdm_order_flow_replay.py` replays one symbol in receive-time order. It de-duplicates symbol-global aggTrade IDs across stream sessions, flags conflicting duplicate IDs, computes aggressor-side delta/CVD from the buyer-is-maker flag, and can recover a trade-ID gap only when explicit contiguous REST gap-backfill events are present.
+- UTC session delta is exposed as complete only when the caller supplies the UTC session date and first aggTrade ID and the replay remains contiguous through that date. A stream-seeded CVD is scoped only since the first retained trade; after UTC rollover, the next session remains incomplete without a new anchor.
+- L2 replay requires a same-session REST snapshot, a first diff that bridges that snapshot, and a continuous Futures `pu` chain. A gap, crossed book, conflicting duplicate or interleaved stream-session history invalidates depth metrics until a new session snapshot is bridged.
+- Replay outputs are research diagnostics only (`signal_eligibility=NOT_EVALUATED_REPLAY_ONLY`). They do not feed the live Futures gate in this phase. The live gate still uses its bounded observed 60-second delta plus sequence-valid L2; it does not claim Futures CVD or full-session delta.
+- OHLCV candle volume is never used as aggressor-side volume. L2 is quoted liquidity, not executed bid/ask volume. No order placement or live trading is added.

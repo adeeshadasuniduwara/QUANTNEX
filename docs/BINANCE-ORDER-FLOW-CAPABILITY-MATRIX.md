@@ -9,10 +9,10 @@ This matrix separates observed exchange data from derived metrics and from unsup
 | Aggregate trades | Public aggTrade stream | Public aggTrade stream | Not implemented |
 | Aggressor-side delta | Buyer-is-maker semantics; observed trade stream | Buyer-is-maker semantics; observed rolling 60-second stream window | Not implemented |
 | Full quoted bid/ask executed volume | Not provided by aggTrade; do not infer from candles | Not provided by aggTrade; do not infer from candles | Not implemented |
-| L2 order book | REST snapshot + diff-depth stream with sequence validation | REST snapshot + diff-depth stream with snapshot bridge and continuous `pu` chain | Not implemented |
+| L2 order book | REST snapshot + diff-depth stream with sequence validation | REST snapshot + diff-depth stream with snapshot bridge and continuous `pu` chain; REST bootstrap snapshots and session-scoped diffs are archived for causal replay | Not implemented |
 | Top-of-book spread/depth/imbalance | Derived from sequence-valid quoted L2 | Derived from sequence-valid quoted L2; used by Futures MARKET gate | Not implemented |
-| CVD | Spot state-seeded CVD and replay checkpoints; completeness depends on capture continuity | Not available in current signal snapshot; no Futures CVD claim | Not implemented |
-| Session delta | UTC session only when full raw-event coverage is proven; otherwise unavailable/partial | Not available; rolling 60-second delta is not session delta | Not implemented |
+| CVD | Spot state-seeded CVD and replay checkpoints; completeness depends on capture continuity | Offline receive-time replay computes CVD since a contiguous seed; UTC session delta requires an explicit first-trade anchor. Not integrated into live Futures eligibility | Not implemented |
+| Session delta | UTC session only when full raw-event coverage is proven; otherwise unavailable/partial | Offline replay only with explicit UTC date + first trade ID and contiguous coverage; not exposed in the live signal snapshot | Not implemented |
 | Footprint buckets | Built from archived Spot raw events with explicit provenance | Futures raw event archive/footprint route exists; coverage is observed archive only and not a full-session guarantee | Not implemented |
 | Absorption/exhaustion | Derived proxies only when trade and L2 evidence are available; not independently predictive | Not integrated into Futures signal gate | Not implemented |
 | Mark/index/funding | Not applicable to Spot | Public mark-price stream provides current mark/index/funding context; context only | Not implemented |
@@ -32,7 +32,7 @@ This matrix separates observed exchange data from derived metrics and from unsup
 7. Missing/stale/cross-market data, poor spread/depth, conflicting aggressor/L2 direction, invalid exchange filters or a provider restriction must not be converted into a directional signal.
 8. The USDⓈ-M live signal gate currently requires aligned aggressor delta and L2 imbalance, spread <= 10 bps, and at least 5,000 quote units on each side. These are inherited conservative execution guards, not a measured Futures profitability threshold.
 9. USDⓈ-M MARKET costs use a 10 bps/side taker-fee placeholder and 2.5 bps/side slippage placeholder plus observed spread. Replace these with the user's actual fee tier and calibrated slippage before any future execution consideration. No real order placement is enabled.
-10. USDⓈ-M CVD, full-session delta, integrated open interest, adaptive LIMIT fills and COIN-M remain explicit gaps.
+10. USDⓈ-M replay can compute CVD since a contiguous seed and UTC session delta only from an explicit session-start trade ID; the live signal snapshot still exposes only its observed rolling 60-second window.\n11. Futures REST depth snapshots are archived with receive-time provenance and session-scoped event keys; diff-depth events use the same session-scoped identity so update IDs reused after reconnect are not globally collapsed.\n12. The Futures archive accepts `REST_GAP_BACKFILL` aggregate-trade rows for replay recovery, but no automatic REST backfill collector is implemented yet. Without those rows, trade-ID gaps keep CVD/session delta incomplete.\n13. Integrated open interest, adaptive LIMIT fills and COIN-M remain explicit gaps.
 
 ## Live verification status
 

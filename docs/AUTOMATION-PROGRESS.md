@@ -1828,3 +1828,55 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 1. Re-run the live USDⓈ-M universe scan from a reachable application runner and record a fresh exchangeInfo serverTime before reporting counts.
 2. Continue Futures CVD/session-delta replay with reconnect, duplicate, gap, seed-continuity and UTC-boundary tests.
 3. Integrate OI/funding/liquidation context only after provenance and retention tests; then build a realistic LIMIT fill/partial-fill paper model. Keep all execution disabled.
+
+## Automation Run 9 — C36 USDⓈ-M raw depth archive and causal replay (2026-11-29)
+
+**Branch:** `feat/usdm-orderflow-archive-replay-c36-20261129`  
+**Base:** `main` at `de3aa00c32c43f6f69c975ec172137993e0ace89` (C35 progress verification)  
+**Status:** implementation and deterministic tests added; PR/CI validation pending.
+
+### Repository inspection
+- Confirmed latest main is C35 documentation commit `de3aa00c32c43f6f69c975ec172137993e0ace89`, after C34 Futures signal gating and C35 eligible-universe hardening.
+- Open PR #324 is an unrelated Web updater cache change; older open PRs #270/#266/#265 and others remain outside this signal-engine phase. No open issues were returned by the repository issue search.
+- Re-read `backend/smoke_signal_engine.py`, `.github/workflows/live-signal-smoke.yml`, the Futures signal engine, stream manager, stream, recorder, Spot CVD state and current capability matrix. The scheduled smoke workflow dynamically samples Spot and USDⓈ-M; Futures public runner access was last documented as HTTP 451. The connector did not expose a scheduled-run listing in this session, so no newer scheduled result is inferred.
+
+### C36 finding
+- Futures live L2 was sequence-validated in memory, but the raw archive did not persist its REST snapshot anchor. Stored diff-depth events alone cannot prove the snapshot bridge during historical replay.
+- The shared raw-event table's unique key is `market_type + symbol + event_type + event_key`, excluding stream session. Futures diff event keys were only the exchange update ID, so the same update ID after reconnect could be collapsed as a duplicate even though a new snapshot/session was required.
+
+### Changes
+- Added strict USDⓈ-M REST depth snapshot normalization with receive-time provenance and sequence anchor.
+- The stream now queues the REST snapshot before any buffered depth diff and scopes depth snapshot/diff event keys to the stream session.
+- The Futures raw recorder validates snapshot source/time, book sides/crossing, session-scoped depth identities, payload sequence fields and explicit `REST_GAP_BACKFILL` trade provenance.
+- Added `backend/app/binance_usdm_order_flow_replay.py`: receive-time-ordered replay, symbol-global aggTrade deduplication, conflicting duplicate detection, aggressor delta/CVD, optional UTC session anchor, optional REST gap-backfill recovery, same-session snapshot bridge, continuous `pu` chain, top-20 quoted-depth spread/imbalance, and fail-closed gap/session handling.
+- Replay reports `signal_eligibility=NOT_EVALUATED_REPLAY_ONLY`; live Futures signal scoring is unchanged. No real orders, API keys, or live-trading permission were added.
+- Added deterministic replay, normalizer, recorder and stream tests. Expected focused coverage includes known long/short-independent trade-side arithmetic, UTC rollover, gap/backfill, reconnect deduplication, snapshot bridge and sequence gap.
+
+### Files changed
+- `backend/app/binance_usdm_order_flow.py`
+- `backend/app/binance_usdm_order_flow_stream.py`
+- `backend/app/order_flow_usdm_recorder.py`
+- `backend/app/binance_usdm_order_flow_replay.py` (new)
+- `backend/tests/test_binance_usdm_order_flow.py`
+- `backend/tests/test_binance_usdm_order_flow_stream.py`
+- `backend/tests/test_order_flow_usdm_recorder.py`
+- `backend/tests/test_binance_usdm_order_flow_replay.py` (new)
+- `docs/USDM-FUTURES-SIGNAL-ENGINE.md`
+- `docs/BINANCE-ORDER-FLOW-CAPABILITY-MATRIX.md`
+- `docs/ORDER-FLOW-ROADMAP.md`
+- `docs/AUTOMATION-PROGRESS.md`
+
+### Validation and limitations
+- CI has not yet run on this branch; do not treat implementation/test files as passing until GitHub Actions confirms them.
+- This environment cannot clone GitHub into a local test runner, so no local pytest/compile success is claimed.
+- The recorder accepts explicit REST gap-backfill rows, but this phase does not add an automatic Futures REST backfill collector. Unbackfilled aggTrade ID gaps keep CVD/session delta incomplete.
+- Full-session delta requires the UTC session date and first trade ID anchor plus complete contiguous event coverage. Stream-seeded CVD is only since the first retained event.
+- Futures CVD/session delta remain replay-only and are not integrated into live signal eligibility. Live Futures gate still uses the observed rolling 60-second delta plus sequence-valid L2.
+- HTTP 451 remains a provider blocker for the GitHub runner; no live Futures coverage is claimed. COIN-M remains unsupported. No predictive-performance or profitability claim is made.
+
+### Next exact steps
+1. Create/inspect PR against latest main and wait for Backend CI plus Backend/Web CI on Python 3.12/3.14.
+2. Fix any failed tests, then review the full diff and ensure only the intended archive/replay/doc files changed.
+3. Merge only if all required checks pass and GitHub reports mergeable/current main base; verify main and post-merge CI.
+4. Implement a bounded REST aggTrade gap-backfill collector with explicit UTC session-start anchoring, rate-limit handling and recovery tests.
+5. Validate a retained Futures raw archive and run cost-adjusted chronological OOS/ablation tests before integrating CVD/session delta into live scoring.

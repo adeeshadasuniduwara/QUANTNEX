@@ -1737,12 +1737,13 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 **Branch:** `fix/usdm-orderflow-signal-gate-c34-20261129`  
 **Base:** latest inspected `main` at `1cdee076c7c4ccb4d0a6fc846313cba34a658b4e`  
 **PR:** [#325](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/325), squash-merged as `afa24febc995757eadea9a40076c8ebb00b5bb5f`  
-**Status:** PR #325 merged to `main`; merge commit `afa24febc995757eadea9a40076c8ebb00b5bb5f` is verified at the branch tip.
+**Status:** PR #325 merged to `main`; merge commit `afa24febc995757eadea9a40076c8ebb00b5bb5f` is verified at the `main` tip.
 
 ### Repository inspection
 - Checked latest `main`, open pull requests/issues, recent Actions runs, current Futures signal engine, USDⓈ-M market-data adapter, stream/manager, recorder, smoke runner and related tests.
 - Open PR #324 is an unrelated updater/UI change; it is not being merged or allowed to displace the signal-engine priority. No open issues were returned by the issue search.
-- Latest inspected scheduled signal smoke: 2026-11-28, run `46127980928`. Spot exchangeInfo exposed 1,381 eligible pairs; rotating sample 20/20 candles loaded and all 20 were WAIT (no qualifying setup). One USDCUSDT Spot Order Flow probe was READY (1,000 observed aggregate trades, sequence-valid L2, CVD since state seed). USDⓈ-M exchangeInfo returned HTTP 451, so no Futures live universe scan completed.
+- Latest inspected scheduled signal smoke: 2026-11-28, run `46127980928`.
+- The available GitHub Actions connector only returned PR-associated workflow runs and did not expose a scheduled-run listing; therefore the 2026-11-28 smoke run above is the latest scheduled result that could be independently verified in this run. No 2026-11-29 scheduled result is inferred. Spot exchangeInfo exposed 1,381 eligible pairs; rotating sample 20/20 candles loaded and all 20 were WAIT (no qualifying setup). One USDCUSDT Spot Order Flow probe was READY (1,000 observed aggregate trades, sequence-valid L2, CVD since state seed). USDⓈ-M exchangeInfo returned HTTP 451, so no Futures live universe scan completed.
 
 ### C34 implementation
 - Added on-demand bounded LRU stream leases to the USDⓈ-M Order Flow manager so signal candidates from any active exchangeInfo symbol can request a stream; maximum five concurrent streams, lease-aware eviction, explicit capacity-busy result and bounded shutdown.

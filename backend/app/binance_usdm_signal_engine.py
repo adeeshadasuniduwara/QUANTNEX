@@ -288,7 +288,15 @@ def select_usdm_market_entry(
 
     if not isinstance(candidate, dict) or not isinstance(flow_decision, dict) or flow_decision.get("accepted") is not True:
         return reject("A valid candle candidate and accepted Futures Order Flow decision are required.")
-    if not isinstance(symbol_info, dict) or symbol_info.get("quote_asset") not in {"USDT", "USDC"}:
+    if not isinstance(symbol_info, dict):
+        return reject("USDⓈ-M exchange metadata is missing for this contract.")
+    if (
+        symbol_info.get("status") != "TRADING"
+        or symbol_info.get("contract_type") != "PERPETUAL"
+        or symbol_info.get("underlying_type") != "COIN"
+    ):
+        return reject("Only active crypto COIN-backed USDⓈ-M perpetuals are supported by this signal engine.")
+    if symbol_info.get("quote_asset") not in {"USDT", "USDC"}:
         return reject("USDⓈ-M quote asset is not supported by the current USD-equivalent cost model.")
     raw_order_types = symbol_info.get("order_types")
     if not isinstance(raw_order_types, (list, tuple, set)):

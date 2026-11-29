@@ -4,7 +4,7 @@ This matrix separates observed exchange data from derived metrics and from unsup
 
 | Capability | Binance Spot | Binance USDⓈ-M Futures | Binance COIN-M Futures |
 |---|---|---|---|
-| Dynamic eligible-symbol discovery | Verified via Spot `exchangeInfo` | Adapter filters active `TRADING` `PERPETUAL` contracts via USDⓈ-M `exchangeInfo`; live runner currently HTTP 451 | Unsupported |
+| Dynamic eligible-symbol discovery | Verified via Spot `exchangeInfo` | Adapter filters `TRADING` `PERPETUAL` + `underlyingType=COIN` + quote `USDT`/`USDC`; excludes INDEX/PREMARKET and unsupported quote assets. GitHub runner currently HTTP 451 | Unsupported |
 | Closed OHLCV candles | Supported | Supported by separate Futures kline adapter | Unsupported |
 | Aggregate trades | Public aggTrade stream | Public aggTrade stream | Not implemented |
 | Aggressor-side delta | Buyer-is-maker semantics; observed trade stream | Buyer-is-maker semantics; observed rolling 60-second stream window | Not implemented |
@@ -40,4 +40,5 @@ This matrix separates observed exchange data from derived metrics and from unsup
 - Spot exchangeInfo returned 1,381 eligible pairs; the rotating candle smoke sample loaded 20/20 successfully and all 20 were WAIT (no qualifying candle-confluence candidate).
 - One independent Spot Order Flow probe for USDCUSDT reached READY with 1,000 observed aggregate trades and sequence-validated L2; CVD scope was since the state seed, not a full-session proof.
 - USDⓈ-M exchangeInfo returned HTTP 451 from the GitHub runner. No Futures live universe or live Futures signal scan was completed. This is a provider restriction, not WAIT or evidence of a functioning live Futures pipeline.
+- Binance connector read-only spot check on 2026-11-29 returned 1,000 BTCUSDT aggTrades, a 20-level REST book, fresh mark/index/funding and OI responses. The 1,000-trade sample (07:34:38–07:37:03 UTC) had 61.532 BTC aggressive-buy volume and 45.243 BTC aggressive-sell volume (delta +16.289 BTC, ratio +0.1526); this is a bounded sample, not complete CVD/session delta. Its exchangeInfo payload had `serverTime=2026-11-28T07:48:36Z` (~23.8 hours old), so no current universe count is inferred from that cached metadata. Connector access does not verify QUANTNEX's GitHub-runner runtime.
 - Deterministic tests are not a substitute for public-provider verification or chronological cost-adjusted OOS/paper evaluation.

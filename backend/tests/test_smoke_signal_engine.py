@@ -507,3 +507,40 @@ def test_smoke_exit_status_includes_independent_order_flow_probe_failures(monkey
     assert result == 1
     assert "0 ready Spot Order Flow probe(s)" in output
     assert "1 Order Flow probe failure(s)" in output
+
+
+def test_usdm_http_429_during_order_flow_stops_remaining_futures_pairs(monkeypatch, capsys):
+    import smoke_signal_engine as smoke
+
+    async def fake_spot_universe():
+        return ["BTCUSDT"]
+
+    async def fake_spot_build(*_args):
+        return {"provider": "Binance Spot", "signal": None, "confluence_score": 0}
+
+    async def fake_usdm_universe():
+        return ["BTCUSDT", "ETHUSDT"]
+
+    calls = []
+
+    async def rate_limited_signal(symbol, *_args, **_kwargs):
+        calls.append(symbol)
+        raise smoke.BinanceUsdMSignalError(
+            "Futures Order Flow provider returned HTTP 429", status_code=429
+        )
+
+    monkeypatch.setattr(smoke, "get_binance_spot_symbols", fake_spot_universe)
+    monkeypatch.setattr(smoke, "build_signal", fake_spot_build)
+    monkeypatch.setattr(smoke, "get_binance_usdm_symbols", fake_usdm_universe)
+    monkeypatch.setattr(smoke, "analyze_usdm_futures_signal", rate_limited_signal)
+
+    result = asyncio.run(_run(
+        None, 8, universe_sample_size=1, sample_day=0,
+        include_usdm=True, usdm_universe_sample_size=2,
+    ))
+    output = capsys.readouterr().out
+    assert result == 1
+    assert calls == ["BTCUSDT"]
+    assert "[FUTURES UNAVAILABLE]" in output
+    assert "HTTP 429" in output
+    assert "not a WAIT" in output

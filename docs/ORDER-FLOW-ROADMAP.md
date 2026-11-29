@@ -983,3 +983,30 @@ Next core work: validate a real retained Spot archive and run same-fold cost-adj
 - Deterministic fixtures cover index, premarket, dated, non-trading, unsupported-quote and missing-underlying rows. This is a correctness filter, not a static shortlist.
 - Binance connector's exchangeInfo response was timestamped 2026-11-28 07:48:36 UTC and therefore stale by about 23.8 hours at inspection; it showed 8 active perpetual rows outside the supported class/quote filter, but no current universe count is claimed from that cached metadata.
 - Independent read-only Binance connector spot check did return current BTCUSDT aggTrades (1,000 events), REST L2 top-20, mark/index/funding and OI timestamps on 2026-11-29. This confirms connector access only, not QUANTNEX's GitHub-runner runtime; the runner's USDⓈ-M exchangeInfo remains HTTP 451.
+
+
+## C36 — USDⓈ-M session-scoped depth archive and causal replay (2026-11-29, PR validation pending)
+
+### Finding
+The USDⓈ-M stream built a valid in-memory L2 book from a REST snapshot and Futures `pu`-linked diffs, but only the diff events were archived. A retained raw-event export therefore lacked the REST snapshot anchor needed to reconstruct the book. In addition, the shared event table's uniqueness key excludes stream-session ID, so a depth update ID reused after reconnect could be mistaken for a global duplicate.
+
+### Changes on `feat/usdm-orderflow-archive-replay-c36-20261129`
+- Normalize and archive each REST depth snapshot with its original `lastUpdateId`, receive-time timestamp, REST source and current stream-session ID before applying buffered diffs.
+- Scope depth snapshot and depth-diff event keys to `session_id:update_id`, preserving identical exchange update IDs from distinct reconnect sessions in the existing unique-key schema.
+- Harden Futures raw-event validation for session-scoped snapshots/diffs and explicit aggregate-trade `REST_GAP_BACKFILL` provenance.
+- Add a receive-time replay engine for archived USDⓈ-M events. It computes aggressor delta/CVD, optional UTC session delta from an explicit first-trade anchor, session-global trade deduplication, conflict detection, optional gap-backfill recovery and snapshot-bridged `pu`-validated L2 metrics.
+- Keep replay-only metrics out of live signal scoring. The current Futures signal gate still uses observed rolling 60-second delta and L2; no CVD/full-session claim is added to live signal output.
+- Add deterministic tests for known CVD/session arithmetic, cross-session duplicate IDs, unrecovered and backfilled gaps, UTC rollover, depth snapshot bridge, `pu` gap invalidation, same-ID reconnect rebootstrap, missing snapshots, conflicting duplicates and recorder provenance.
+
+### Validation status
+- PR CI and full diff review are pending. No local test run is claimed because this runtime cannot clone the GitHub repository; use the repository's PR Actions checks as the executable validation source.
+- Live USDⓈ-M provider verification remains blocked by the GitHub runner's previously observed HTTP 451. This phase does not treat provider restriction as WAIT or as a successful live Futures scan.
+- The archive can replay a gap only when explicit REST backfill rows exist. A production REST gap-backfill collector and live CVD/session-delta integration remain follow-up work.
+- No OOS profitability, win-rate or predictive improvement is claimed.
+
+### Next exact steps
+1. Run Backend CI, Backend/Web CI on Python 3.12 and 3.14, compile and schema checks; fix any failures before review.
+2. Review the complete PR diff for receive-time ordering, session-scoped event keys, recorder compatibility, replay fail-closed behavior and no execution-path changes.
+3. Merge only after all required checks pass and mergeability/base are verified; then verify main and post-merge CI.
+4. Add a bounded Futures REST aggTrade gap-backfill collector with rate-limit and UTC-anchor coverage tests; retain explicit provenance and fail closed on incomplete backfill.
+5. Run real retained Futures archive replay and matched chronological, cost-adjusted ablations only after a reachable public provider run and sufficient raw-event coverage.

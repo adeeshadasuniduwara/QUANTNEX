@@ -50,6 +50,7 @@ class BinanceUsdmOrderFlowStream:
         self.last_message_at = None
         self.status = "STOPPED"
         self.last_error = None
+        self.last_error_status_code = None
         self.gap_count = 0
         self.trade_count = 0
         self.dropped_events = 0
@@ -253,7 +254,8 @@ class BinanceUsdmOrderFlowStream:
             "bids":[{"price":str(p),"quantity":str(q)} for p,q in bids],
             "asks":[{"price":str(p),"quantity":str(q)} for p,q in asks],
             "gap_count":self.gap_count,"dropped_events":self.dropped_events,
-            "last_error":self.last_error,"coverage":"OBSERVED_EVENTS_ONLY_NOT_PROVEN_COMPLETE"}
+            "last_error":self.last_error,"last_error_status_code":self.last_error_status_code,
+            "coverage":"OBSERVED_EVENTS_ONLY_NOT_PROVEN_COMPLETE"}
 
     async def run(self, client, stop_event, on_update=None):
         attempt = 0
@@ -268,7 +270,7 @@ class BinanceUsdmOrderFlowStream:
                     close_timeout=10,open_timeout=10,max_size=1048576,max_queue=256) as websocket:
                     self.status = "BOOTSTRAPPING"
                     receiver, queue = await self._bootstrap(websocket,client,stop_event)
-                    self.status = "LIVE"; self.last_error = None; attempt = 0
+                    self.status = "LIVE"; self.last_error = None; self.last_error_status_code = None; attempt = 0
                     if on_update: await on_update(self.snapshot())
                     while not stop_event.is_set():
                         if receiver.done():
@@ -292,6 +294,12 @@ class BinanceUsdmOrderFlowStream:
                     receiver.cancel()
                     await asyncio.gather(receiver,return_exceptions=True)
                 self.sequence_valid = False; self.status = "RECONNECTING"
+                response = getattr(exc, "response", None)
+                raw_status = getattr(response, "status_code", None)
+                self.last_error_status_code = (
+                    int(raw_status) if isinstance(raw_status, int) and not isinstance(raw_status, bool)
+                    else None
+                )
                 self.last_error = f"{type(exc).__name__}: {exc}"
                 if on_update: await on_update(self.snapshot())
                 delay=min(self.reconnect_max_seconds,self.reconnect_initial_seconds*(2**min(attempt,8)))

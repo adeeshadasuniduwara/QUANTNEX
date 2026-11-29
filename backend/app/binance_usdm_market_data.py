@@ -1,8 +1,10 @@
-"""Read-only Binance USDⓈ-M perpetual market data for QUANTNEX.
+"""Read-only Binance USDⓈ-M crypto perpetual market data for QUANTNEX.
 
-This adapter supplies active perpetual metadata and closed candles to the
-separate monitor-only Futures signal engine and chart. It does not place orders
-or provide Futures Order Flow. COIN-M contracts are intentionally excluded.
+The supported universe is exchangeInfo status=TRADING, contractType=PERPETUAL,
+underlyingType=COIN, quoteAsset in {USDT, USDC}, with valid alphanumeric
+symbols. Index/premarket contracts, other quote assets, dated contracts and
+COIN-M are excluded from this signal adapter. This adapter supplies metadata
+and closed candles; it does not place orders.
 """
 from __future__ import annotations
 

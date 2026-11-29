@@ -36,12 +36,12 @@ class BinanceUsdmOrderFlowManager:
             if symbol.isalnum() and 5 <= len(symbol) <= 25 and symbol not in normalized:
                 normalized.append(symbol)
         if (
-            not normalized
-            or len(normalized) > max_streams
-            or isinstance(max_streams, bool)
+            isinstance(max_streams, bool)
             or not isinstance(max_streams, int)
             or not 1 <= max_streams <= MAX_USDM_STREAMS
         ):
+            raise ValueError("USDⓈ-M Futures stream pool size must be an integer from 1 to 5.")
+        if not normalized or len(normalized) > max_streams:
             raise ValueError("USDⓈ-M Futures stream pool must contain 1–5 valid unique symbols.")
         self.symbols = tuple(normalized)
         self.max_streams = max_streams
@@ -190,7 +190,16 @@ class BinanceUsdmOrderFlowManager:
             tasks = list(self.tasks.values())
             client = self.client
         if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*tasks, return_exceptions=True),
+                    timeout=5.0,
+                )
+            except asyncio.TimeoutError:
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
         if self._persist_tasks:
             await asyncio.gather(*list(self._persist_tasks), return_exceptions=True)
         if client and not client.is_closed:
@@ -234,7 +243,10 @@ class BinanceUsdmOrderFlowManager:
         try:
             trade_age = float(snapshot.get("trade_age_seconds"))
             depth_age = float(snapshot.get("depth_age_seconds"))
-            trade_count = int(flow.get("trade_count"))
+            raw_trade_count = flow.get("trade_count")
+            if isinstance(raw_trade_count, bool):
+                return False
+            trade_count = int(raw_trade_count)
             total_volume = float(flow.get("total_volume"))
         except (TypeError, ValueError, OverflowError):
             return False

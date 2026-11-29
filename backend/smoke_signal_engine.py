@@ -329,7 +329,25 @@ async def _run_usdm(
                     f"[FUTURES WAIT] {symbol}.P | "
                     f"confluence={_format_diagnostic_value(result.get('confluence_score')) or 'n/a'} | {reason}"
                 )
-            print("  Execution: DISABLED | Order Flow: NOT AVAILABLE | Market type: BINANCE_USDM_FUTURES")
+            flow = result.get("order_flow")
+            if isinstance(flow, dict):
+                flow_fields = [
+                    f"delta_ratio={_format_diagnostic_value(flow.get('delta_ratio')) or 'n/a'}",
+                    f"depth_imbalance={_format_diagnostic_value(flow.get('depth_imbalance')) or 'n/a'}",
+                    f"spread_bps={_format_diagnostic_value(flow.get('spread_bps')) or 'n/a'}",
+                    f"cvd={_format_diagnostic_value(flow.get('cvd_status')) or 'n/a'}",
+                ]
+                print(
+                    f"  Execution: DISABLED | Order Flow: {flow.get('status', 'UNKNOWN')} "
+                    f"| accepted={str(flow.get('accepted')).lower()} | "
+                    + " | ".join(flow_fields)
+                    + " | Market type: BINANCE_USDM_FUTURES"
+                )
+            else:
+                print(
+                    "  Execution: DISABLED | Order Flow: NOT EVALUATED "
+                    "| Market type: BINANCE_USDM_FUTURES"
+                )
             successful += 1
         except BinanceUsdMSignalError as exc:
             if exc.status_code == 451:

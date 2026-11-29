@@ -973,3 +973,11 @@ Next core work: validate a real retained Spot archive and run same-fold cost-adj
 - Remaining explicit gaps: no Futures CVD/full-session delta; open-interest REST context is not integrated into signal eligibility; forceOrder is a sample only; no Futures LIMIT fill model; COIN-M unsupported.
 - Live provider limitation: latest inspected Actions run (2026-11-28, run 46127980928) received HTTP 451 from USDⓈ-M exchangeInfo. No live Futures integration claim is made until a reachable public-provider run succeeds.
 - See `docs/BINANCE-ORDER-FLOW-CAPABILITY-MATRIX.md` and `docs/USDM-FUTURES-SIGNAL-ENGINE.md`.
+
+## C35 — USDⓈ-M eligible-universe hardening (2026-11-29, implementation in progress)
+
+- Live Binance exchangeInfo schema review showed active `PERPETUAL` rows can include `underlyingType=INDEX`, `underlyingType=PREMARKET`, and quote assets outside the Futures signal engine's USD-equivalent cost model (`BTC`, `USD1`, `U`, etc.). C34's initial filter admitted these rows to the symbol map even though some would later be rejected at the MARKET gate.
+- Tighten discovery to `status=TRADING`, `contractType=PERPETUAL`, `underlyingType=COIN`, and quote asset `USDT` or `USDC`; persist the underlying type/subtype metadata and recheck the same contract class at the entry gate.
+- Deterministic fixtures cover index, premarket, dated, non-trading, unsupported-quote and missing-underlying rows. This is a correctness filter, not a static shortlist.
+- Binance connector's exchangeInfo response was timestamped 2026-11-28 07:48:36 UTC and therefore stale by about 23.8 hours at inspection; it showed 8 active perpetual rows outside the supported class/quote filter, but no current universe count is claimed from that cached metadata.
+- Independent read-only Binance connector spot check did return current BTCUSDT aggTrades (1,000 events), REST L2 top-20, mark/index/funding and OI timestamps on 2026-11-29. This confirms connector access only, not QUANTNEX's GitHub-runner runtime; the runner's USDⓈ-M exchangeInfo remains HTTP 451.

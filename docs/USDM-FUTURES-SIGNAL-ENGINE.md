@@ -2,7 +2,7 @@
 
 ## Scope
 
-- Independent Binance USDⓈ-M signal generation for active `TRADING` `PERPETUAL` contracts discovered from `/fapi/v1/exchangeInfo`.
+- Independent Binance USDⓈ-M signal generation for active `TRADING` `PERPETUAL` contracts discovered from `/fapi/v1/exchangeInfo`, restricted to `underlyingType=COIN` and `quoteAsset` `USDT` or `USDC`.
 - Uses fully closed, chronological, fresh Futures OHLCV candles from `/fapi/v1/klines` and the existing QUANTNEX VIEW candle-confluence catalogue.
 - A candle candidate is not published as a signal until a separate USDⓈ-M Order Flow snapshot is ready and confirms the same direction.
 - Signal symbols are namespaced with `.P` in the lifecycle ledger so Futures outcomes do not collide with Spot symbols.
@@ -23,6 +23,7 @@
 ## Explicit exclusions and limitations
 
 - **COIN-M:** unsupported. No COIN-M exchange metadata, candle, order-flow or signal adapter is verified.
+- **USDⓈ-M universe exclusions:** `INDEX` and `PREMARKET` underlying types, non-`USDT`/`USDC` quote assets (including `BTC`, `USD1`, `U`), non-`TRADING` statuses and non-`PERPETUAL` dated contracts are excluded. This prevents index and premarket products from entering the crypto signal engine; the filters are applied at discovery and rechecked at the entry gate.
 - **CVD and full UTC-session delta:** not available in the current Futures stream snapshot. The engine uses a rolling observed 60-second aggressor-delta window and never labels it CVD or a complete session delta.
 - **Funding/mark/index:** the live mark-price stream can provide a fresh mark/index/funding context snapshot. These fields are context only and do not independently create a directional vote.
 - **Open interest:** a separate read-only REST adapter exists, but current OI/history is not integrated into Futures signal eligibility or scoring.

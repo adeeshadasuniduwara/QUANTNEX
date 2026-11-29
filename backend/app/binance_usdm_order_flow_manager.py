@@ -57,6 +57,7 @@ class BinanceUsdmOrderFlowManager:
         self._last_requested: dict[str, float] = {}
         self._signal_leases: dict[str, int] = {}
         self._persist_tasks = set()
+        self._persist_tasks_by_symbol: dict[str, set[asyncio.Task]] = {}
         self.last_persist_error = None
         self.last_persist_at = None
         self.persisted_events = 0
@@ -143,9 +144,15 @@ class BinanceUsdmOrderFlowManager:
                 name=f"quantnex-usdm-persist-{symbol.lower()}",
             )
             self._persist_tasks.add(task)
+            self._persist_tasks_by_symbol.setdefault(symbol, set()).add(task)
 
             def finished(done):
                 self._persist_tasks.discard(done)
+                symbol_tasks = self._persist_tasks_by_symbol.get(symbol)
+                if symbol_tasks is not None:
+                    symbol_tasks.discard(done)
+                    if not symbol_tasks:
+                        self._persist_tasks_by_symbol.pop(symbol, None)
                 if done.cancelled():
                     return
                 try:
@@ -162,6 +169,36 @@ class BinanceUsdmOrderFlowManager:
 
             task.add_done_callback(finished)
 
+    async def _drain_symbol_capture(self, symbol: str, stream) -> None:
+        """Persist all queued events before an LRU eviction can discard a stream."""
+        pending = list(self._persist_tasks_by_symbol.get(symbol, set()))
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+            # Let completed-task callbacks requeue failed batches before draining.
+            await asyncio.sleep(0)
+
+        while stream.capture_events:
+            batch = []
+            while stream.capture_events and len(batch) < 256:
+                batch.append(stream.capture_events.popleft())
+            try:
+                result = await asyncio.to_thread(self._persist, batch)
+                if not isinstance(result, dict):
+                    raise RuntimeError("Futures event recorder returned an invalid result.")
+                stored = result.get("stored", 0)
+                if isinstance(stored, bool) or not isinstance(stored, int) or stored < 0:
+                    raise RuntimeError("Futures event recorder returned an invalid stored count.")
+            except Exception as exc:
+                for event in reversed(batch):
+                    stream.capture_events.appendleft(event)
+                self.last_persist_error = f"{type(exc).__name__}: {exc}"
+                raise UsdmStreamError(
+                    f"Cannot evict USDⓈ-M stream {symbol}: raw events remain unpersisted."
+                ) from exc
+            self.persisted_events += stored
+            self.last_persist_at = datetime.now(timezone.utc).isoformat()
+            self.last_persist_error = None
+
     async def _stop_symbol_locked(self, symbol: str) -> None:
         stop = self.stop_events.get(symbol)
         task = self.tasks.get(symbol)
@@ -174,6 +211,9 @@ class BinanceUsdmOrderFlowManager:
                 task.cancel()
         if task is not None:
             await asyncio.gather(task, return_exceptions=True)
+        stream = self.streams.get(symbol)
+        if stream is not None:
+            await self._drain_symbol_capture(symbol, stream)
         self.tasks.pop(symbol, None)
         self.streams.pop(symbol, None)
         self.stop_events.pop(symbol, None)

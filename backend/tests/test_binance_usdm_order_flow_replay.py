@@ -232,3 +232,21 @@ def test_usdm_replay_rejects_cross_market_events_and_invalid_session_anchors():
         replay_usdm_order_flow_events(
             "BTCUSDT", [event], session_start_trade_id=900
         )
+
+
+def test_usdm_replay_out_of_order_unique_trade_id_invalidates_cvd_and_session_delta():
+    events = [
+        _trade(950, 2, received=BASE_UTC_MS + 9_500),
+        _trade(951, 1, received=BASE_UTC_MS + 9_600),
+        _trade(949, 4, received=BASE_UTC_MS + 9_700),
+    ]
+    result = replay_usdm_order_flow_events(
+        "BTCUSDT", events,
+        session_start_trade_id=950,
+        session_date_utc="2026-11-29",
+    )
+    assert result["out_of_order_trade_id"] is True
+    assert result["trade_integrity"] == "OUT_OF_ORDER_TRADE_ID"
+    assert result["cvd_value"] is None
+    assert result["cvd_status"] == "INVALID_OUT_OF_ORDER_TRADE_ID"
+    assert result["session_delta"] is None

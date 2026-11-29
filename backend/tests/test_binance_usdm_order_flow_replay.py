@@ -32,11 +32,14 @@ def _trade(trade_id, quantity, *, received, maker=False, session=SESSION_A, pric
     }
 
 
-def _backfill(trade_id, quantity, *, received, maker=False, session=SESSION_B, price="100"):
+def _backfill(trade_id, quantity, *, received, event_time=None, maker=False, session=SESSION_B, price="100"):
     row = _trade(
         trade_id, quantity, received=received, maker=maker,
         session=session, price=price,
     )
+    if event_time is not None:
+        row["event_time_ms"] = event_time
+        row["payload"]["T"] = event_time
     row["source"] = "REST_GAP_BACKFILL"
     return row
 
@@ -137,7 +140,7 @@ def test_usdm_replay_rest_gap_backfill_recovers_cvd_and_pending_live_trades():
         _trade(400, 1, received=BASE_UTC_MS + 4_000),
         _trade(402, 3, received=BASE_UTC_MS + 4_100),
         _trade(403, 4, received=BASE_UTC_MS + 4_200),
-        _backfill(401, 2, received=BASE_UTC_MS + 4_300),
+        _backfill(401, 2, received=BASE_UTC_MS + 4_300, event_time=BASE_UTC_MS + 4_098),
     ]
     result = replay_usdm_order_flow_events(
         "BTCUSDT", events,

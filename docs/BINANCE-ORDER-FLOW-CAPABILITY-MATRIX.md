@@ -23,7 +23,7 @@ This matrix separates observed exchange data from derived metrics and from unsup
 
 ## Provenance and safety rules
 
-1. Binance aggTrade `m=false` means the buyer was maker and the seller was aggressor; `m=true` means the buyer was maker and the seller was aggressor. The signal-side volume interpretation is therefore aggressive buy for `m=false` and aggressive sell for `m=true`.
+1. Binance aggTrade `m=false` means the buyer was taker (aggressive buyer) and the seller was maker; `m=true` means the buyer was maker and the seller was taker (aggressive seller). The signal-side volume interpretation is therefore aggressive buy for `m=false` and aggressive sell for `m=true`.
 2. Aggressor-side delta is not consolidated venue-wide bid/ask volume. L2 quoted depth is a separate observation.
 3. OHLCV volume is never substituted for buyer/seller trade volume.
 4. A depth sequence gap invalidates the book until a new REST snapshot bridge and continuous sequence are established.

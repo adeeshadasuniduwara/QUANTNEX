@@ -114,3 +114,28 @@ def test_usdm_stream_snapshot_preserves_provider_http_status():
     snapshot = stream.snapshot()
     assert snapshot["last_error_status_code"] == 451
     assert snapshot["last_error"] == "HTTP 451 restricted provider"
+
+
+def test_usdm_stream_archives_rest_snapshot_before_depth_diffs_with_session_scoped_identity():
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    snapshot = {
+        "lastUpdateId": 100,
+        "bids": [["90000", "2"], ["89999", "1"]],
+        "asks": [["90001", "3"], ["90002", "1"]],
+    }
+    first = stream._apply_snapshot(snapshot, 1700000000000)
+    assert first["event_type"] == "depthSnapshot"
+    assert first["source"] == "REST_SNAPSHOT"
+    assert first["event_key"] == f"{stream.session_id}:100"
+    assert stream.sequence_valid is False
+    stream._apply_depth(_depth(99, 101, 98))
+    assert stream.capture_events[0]["event_type"] == "depthSnapshot"
+    assert stream.capture_events[1]["event_type"] == "depthUpdate"
+    assert stream.capture_events[1]["event_key"] == f"{stream.session_id}:101"
+
+    prior_key = first["event_key"]
+    stream.session_id = "abcdef0123456789abcdef0123456789"
+    second = stream._apply_snapshot(snapshot, 1700000001000)
+    assert second["payload"]["lastUpdateId"] == 100
+    assert second["event_key"] != prior_key
+    assert second["event_key"] == f"{stream.session_id}:100"

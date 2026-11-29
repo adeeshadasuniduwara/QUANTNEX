@@ -10,7 +10,7 @@ from app.main import app
 
 def test_usdm_universe_filters_to_trading_perpetuals(monkeypatch):
     payload = {"symbols": [
-        {"symbol":"BTCUSDT","status":"TRADING","contractType":"PERPETUAL","baseAsset":"BTC","quoteAsset":"USDT","marginAsset":"USDT","pricePrecision":2,"quantityPrecision":3,"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.10"}]},
+        {"symbol":"BTCUSDT","status":"TRADING","contractType":"PERPETUAL","baseAsset":"BTC","quoteAsset":"USDT","marginAsset":"USDT","pricePrecision":2,"quantityPrecision":3,"baseAssetPrecision":8,"quoteAssetPrecision":8,"quotePrecision":8,"orderTypes":["LIMIT","MARKET"],"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.10"}]},
         {"symbol":"BTCUSDT_260925","status":"TRADING","contractType":"CURRENT_QUARTER","baseAsset":"BTC","quoteAsset":"USDT"},
         {"symbol":"OLDUSDT","status":"PENDING_TRADING","contractType":"PERPETUAL","baseAsset":"OLD","quoteAsset":"USDT"},
         {"symbol":"ETHUSD_PERP","status":"TRADING","contractType":"PERPETUAL","baseAsset":"ETH","quoteAsset":"USD","marginAsset":"BTC"},
@@ -23,6 +23,9 @@ def test_usdm_universe_filters_to_trading_perpetuals(monkeypatch):
     info = asyncio.run(futures.get_binance_usdm_symbol_info(force_refresh=True))
     assert set(info) == {"BTCUSDT"}  # underscore-delimited COIN-M-style contract is intentionally excluded
     assert info["BTCUSDT"]["filters"]["PRICE_FILTER"]["tickSize"] == "0.10"
+    assert info["BTCUSDT"]["order_types"] == ["LIMIT", "MARKET"]
+    assert info["BTCUSDT"]["base_asset_precision"] == 8
+    assert info["BTCUSDT"]["quote_asset_precision"] == 8
     assert "ETHUSD_PERP" not in info  # COIN-M-style symbols are not USDⓈ-M chart instruments
 
 

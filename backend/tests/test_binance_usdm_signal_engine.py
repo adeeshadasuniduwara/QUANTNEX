@@ -60,6 +60,7 @@ def flow_snapshot(symbol="BTCUSDT", side="BUY", *, signal_ready=True, trade_age=
 def futures_symbol_info():
     return {
         "symbol": "BTCUSDT", "quote_asset": "USDT", "order_types": ["LIMIT", "MARKET"],
+        "status": "TRADING", "contract_type": "PERPETUAL", "underlying_type": "COIN",
         "filters": {
             "PRICE_FILTER": {"tickSize": "0.01", "minPrice": "0.01", "maxPrice": "1000000"},
             "LOT_SIZE": {"stepSize": "0.001", "minQty": "0.001"},
@@ -186,6 +187,26 @@ def test_usdm_order_flow_confirmation_rejects_wrong_market_and_wide_spread():
     wide = flow_snapshot()
     wide["asks"][0]["price"] = "101.00"
     assert not engine.evaluate_usdm_order_flow_confirmation(wide, "BTCUSDT", "BUY")["accepted"]
+
+
+
+@pytest.mark.parametrize("field,value", [
+    ("status", "SETTLING"),
+    ("contract_type", "CURRENT_QUARTER"),
+    ("underlying_type", "INDEX"),
+    ("underlying_type", "PREMARKET"),
+    ("quote_asset", "USD1"),
+])
+def test_usdm_market_entry_rejects_unsupported_contract_metadata(field, value):
+    info = futures_symbol_info()
+    info[field] = value
+    selected, decision = engine.select_usdm_market_entry(
+        {"side": "BUY", "stop_loss": 99, "tp1": 101, "tp2": 102, "tp3": 103},
+        engine.evaluate_usdm_order_flow_confirmation(flow_snapshot(), "BTCUSDT", "BUY"),
+        info,
+    )
+    assert selected is None
+    assert decision["accepted"] is False
 
 
 def test_usdm_market_entry_rejects_contract_without_market_order_support():

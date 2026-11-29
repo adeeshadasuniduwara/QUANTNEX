@@ -13,7 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from .binance_order_flow_state import AggTradeCvdState, OrderFlowStateError
+from .binance_order_flow_state import AggTradeCvdState
 from .binance_usdm_order_flow import (
     MARKET_TYPE,
     FuturesOrderFlowError,
@@ -299,7 +299,8 @@ def replay_usdm_order_flow_events(
     ordered.sort(key=lambda item: (item[0], item[1]))
 
     trade_state = AggTradeCvdState(normalized_symbol)
-    if anchor_id is not None and anchor_date is not None:
+    trade_state_seeded = anchor_id is not None and anchor_date is not None
+    if trade_state_seeded:
         trade_state.begin_utc_session(anchor_id, anchor_date)
     trade_payloads: dict[int, tuple[Any, ...]] = {}
     pending_live: list[dict[str, Any]] = []
@@ -328,9 +329,33 @@ def replay_usdm_order_flow_events(
         remaining = []
         for pending in sorted(pending_live, key=lambda row: int(row["a"])):
             status = trade_state.ingest(pending)
-            if status == "GAP_PENDING":
+            if status in {"GAP_PENDING", "GAP_DETECTED"}:
                 remaining.append(pending)
         pending_live = remaining
+
+    def apply_backfill_and_pending(payload: dict[str, Any]) -> None:
+        nonlocal backfill_recoveries, pending_live
+        status = trade_state.apply_backfill([payload])
+        if status == "RECOVERED":
+            backfill_recoveries += 1
+            apply_pending_live()
+            return
+        if status != "BACKFILL_INCOMPLETE":
+            return
+        # A live trade observed after the missing ID is already a valid
+        # contiguous successor once the missing REST row has been inserted.
+        # Reuse it rather than requiring the REST endpoint to return it again.
+        pending_live.sort(key=lambda row: int(row["a"]))
+        while trade_state.gap_detected and pending_live:
+            candidate = pending_live[0]
+            candidate_status = trade_state.apply_backfill([candidate])
+            if candidate_status == "BACKFILL_GAP_REMAINS":
+                break
+            pending_live.pop(0)
+            if candidate_status == "RECOVERED":
+                backfill_recoveries += 1
+                apply_pending_live()
+                break
 
     for received_ms, _index, event in ordered:
         as_of_received_ms = received_ms
@@ -358,10 +383,7 @@ def replay_usdm_order_flow_events(
                 else:
                     duplicate_trade_count += 1
                 if event["source"] == "REST_GAP_BACKFILL" and trade_state.gap_detected:
-                    status = trade_state.apply_backfill([payload])
-                    if status == "RECOVERED":
-                        backfill_recoveries += 1
-                        apply_pending_live()
+                    apply_backfill_and_pending(payload)
                 continue
             trade_payloads[trade_id] = signature
             quantity = _decimal(payload["q"], "trade quantity", minimum=Decimal("0.000000000000000001"))
@@ -374,15 +396,17 @@ def replay_usdm_order_flow_events(
                 buy_quote += price * quantity
             trade_event_count += 1
 
+            if not trade_state_seeded:
+                trade_state.begin_stream_seed(trade_id, int(payload["T"]))
+                trade_state_seeded = True
             if event["source"] == "REST_GAP_BACKFILL" and trade_state.gap_detected:
-                status = trade_state.apply_backfill([payload])
-                if status == "RECOVERED":
-                    backfill_recoveries += 1
-                    apply_pending_live()
+                apply_backfill_and_pending(payload)
             elif trade_state.gap_detected:
                 pending_live.append(payload)
             else:
-                trade_state.ingest(payload)
+                status = trade_state.ingest(payload)
+                if status in {"GAP_DETECTED", "GAP_PENDING"}:
+                    pending_live.append(payload)
         elif kind == "depthSnapshot":
             if interleaved_sessions:
                 book.invalidate("INTERLEAVED_STREAM_SESSION")

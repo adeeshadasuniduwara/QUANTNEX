@@ -351,12 +351,14 @@ async def _run_usdm(
                 )
             successful += 1
         except BinanceUsdMSignalError as exc:
-            if exc.status_code == 451:
+            if exc.status_code in {403, 418, 429, 451}:
                 provider_unavailable = True
+                if exc.status_code != 451:
+                    failures += 1
                 print(
-                    "[FUTURES UNAVAILABLE] Binance USDⓈ-M returned HTTP 451 during candle retrieval; "
-                    f"stopping the Futures sample after {successful} completed scan(s). "
-                    "This is provider access restriction, not a WAIT."
+                    f"[FUTURES UNAVAILABLE] Binance USDⓈ-M returned HTTP {exc.status_code} "
+                    "during market-data or Order Flow retrieval; stopping the Futures sample "
+                    f"after {successful} completed scan(s). This is a provider restriction, not a WAIT."
                 )
                 break
             detail = str(exc)

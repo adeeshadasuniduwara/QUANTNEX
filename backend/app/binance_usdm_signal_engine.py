@@ -371,7 +371,7 @@ def select_usdm_market_entry(
             net_reward_to_risk=round(net_rr, 4),
         )
 
-    lot_filter = (filters.get("LOT_SIZE") or filters.get("MARKET_LOT_SIZE") or {}) if isinstance(filters, dict) else {}
+    lot_filter = (filters.get("MARKET_LOT_SIZE") or filters.get("LOT_SIZE") or {}) if isinstance(filters, dict) else {}
     notional_filter = (filters.get("NOTIONAL") or filters.get("MIN_NOTIONAL") or {}) if isinstance(filters, dict) else {}
     now = datetime.now(timezone.utc)
     selected = dict(candidate)
@@ -401,6 +401,9 @@ def select_usdm_market_entry(
             "market_type": "BINANCE_USDM_FUTURES",
             "entry_type": "MARKET",
             "quote_asset": symbol_info.get("quote_asset"),
+            "base_asset_precision": symbol_info.get("base_asset_precision"),
+            "quote_asset_precision": symbol_info.get("quote_asset_precision"),
+            "quote_precision": symbol_info.get("quote_precision"),
             "spread_bps": round(spread_bps, 4),
             "bid_depth_quote": flow_decision.get("bid_depth_quote"),
             "ask_depth_quote": flow_decision.get("ask_depth_quote"),

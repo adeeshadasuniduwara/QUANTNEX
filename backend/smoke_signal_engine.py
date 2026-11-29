@@ -264,10 +264,11 @@ async def _run_usdm(
     min_score: int,
     sample_day: int | None = None,
 ) -> tuple[int, int, int]:
-    """Run a separate, read-only rotating sample of active USDⓈ-M perpetuals.
+    """Run a separate read-only rotating sample of active USDⓈ-M perpetuals.
 
-    Futures currently has a candle-only monitor engine. This smoke path must
-    never imply Spot Order Flow, adaptive execution, or order placement.
+    Candidate Futures setups require their own on-demand aggTrade and
+    sequence-validated L2 stream. This smoke path does not imply CVD/session
+    completeness, adaptive LIMIT fills, or order placement.
     """
     try:
         universe = await get_binance_usdm_symbols()
@@ -299,7 +300,7 @@ async def _run_usdm(
     print("QUANTNEX Binance USDⓈ-M Futures read-only candle smoke test")
     print(f"Eligible TRADING PERPETUAL contracts from exchangeInfo: {len(universe)}")
     print(f"Rotating USDⓈ-M smoke sample: {len(symbols)} contracts (sample day={day_label})")
-    print("Futures scope: closed 5m candles only; no Futures Order Flow, no adaptive execution and no orders.")
+    print("Futures scope: closed 5m candles plus on-demand Futures aggTrade/L2 confirmation for candidates; no CVD/session completeness, LIMIT fill model or orders.")
 
     successful = 0
     skipped = 0

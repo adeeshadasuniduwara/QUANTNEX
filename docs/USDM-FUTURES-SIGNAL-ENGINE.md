@@ -10,7 +10,7 @@
 
 ## Live Order Flow qualification
 
-- Signal requests lease a stream for any symbol already validated by the active USDⓈ-M exchange metadata adapter. The manager uses a bounded **five-stream LRU pool**; the least-recently-requested unleased stream is evicted to make room. This is on-demand symbol coverage, not simultaneous streaming of every Futures contract.
+- Signal requests lease a stream for any symbol already validated by the active USDⓈ-M exchange metadata adapter. The manager uses a bounded **five-stream LRU pool**; the least-recently-requested unleased stream is evicted to make room. This is on-demand symbol coverage, not simultaneous streaming of every Futures contract. Before eviction, the manager awaits outstanding persistence tasks and drains the full raw-event queue; if persistence still fails, it refuses eviction and preserves the in-memory events rather than silently discarding them.
 - A stream must be `LIVE`, have a bridged REST depth snapshot and valid continuous `pu` chain, fresh depth no older than 5 seconds, and a fresh aggTrade observation no older than 15 seconds.
 - Binance USDⓈ-M aggTrade `m=false` is aggressive buyer volume and `m=true` is aggressive seller volume. The gate validates the observed rolling 60-second buy/sell volume and delta ratio; this window is explicitly **not proven complete**.
 - The L2 gate uses the current top-20 bid/ask quote depth and imbalance. It requires both aggressor delta and L2 imbalance to support the candle candidate's direction.

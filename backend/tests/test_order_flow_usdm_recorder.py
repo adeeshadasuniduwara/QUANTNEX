@@ -26,7 +26,7 @@ def test_usdm_recorder_rejects_spot_and_unknown_event_namespaces():
 def test_usdm_recorder_rejects_invalid_sequence_and_session_identity():
     with pytest.raises(UsdmRawEventError,match="sequence range"):
         _validate_event(_event(event_type="depthUpdate",event_key="200",
-            sequence_first=201,sequence_last=200,payload={"U":201,"u":200,"pu":199,"E":1700000000000,"b":[],"a":[]}))
+            sequence_first=201,sequence_last=200,event_key="0123456789abcdef0123456789abcdef:200",payload={"U":201,"u":200,"pu":199,"E":1700000000000,"b":[],"a":[]}))
     with pytest.raises(UsdmRawEventError,match="source or stream session"):
         _validate_event(_event(stream_session_id="not-a-session"))
 
@@ -50,3 +50,69 @@ def test_usdm_recorder_rejects_malformed_derivatives_events():
         _validate_event(bad_mark)
     with pytest.raises(UsdmRawEventError,match="force-order"):
         _validate_event(bad_force)
+
+
+def test_usdm_recorder_accepts_session_scoped_rest_depth_snapshot_and_gap_backfill():
+    session = "0123456789abcdef0123456789abcdef"
+    received = 1700000000001
+    snapshot = _event(
+        event_type="depthSnapshot",
+        event_key=f"{session}:100",
+        event_time_ms=received,
+        received_at_ms=received,
+        source="REST_SNAPSHOT",
+        sequence_first=100,
+        sequence_last=100,
+        payload={
+            "lastUpdateId": 100,
+            "bids": [["90000", "2"], ["89999", "1"]],
+            "asks": [["90001", "3"], ["90002", "1"]],
+        },
+    )
+    backfill = _event(source="REST_GAP_BACKFILL")
+    assert _validate_event(snapshot)[1] == "depthSnapshot"
+    assert _validate_event(backfill)[1] == "aggTrade"
+
+
+def test_usdm_recorder_rejects_unscoped_or_invalid_depth_snapshot_events():
+    session = "0123456789abcdef0123456789abcdef"
+    received = 1700000000001
+    base = _event(
+        event_type="depthSnapshot",
+        event_key="100",
+        event_time_ms=received,
+        received_at_ms=received,
+        source="REST_SNAPSHOT",
+        sequence_first=100,
+        sequence_last=100,
+        payload={
+            "lastUpdateId": 100,
+            "bids": [["90001", "2"]],
+            "asks": [["90000", "3"]],
+        },
+    )
+    with pytest.raises(UsdmRawEventError, match="identity or sequence"):
+        _validate_event(base)
+    crossed = {
+        **base,
+        "event_key": f"{session}:100",
+        "payload": {
+            "lastUpdateId": 100,
+            "bids": [["90001", "2"]],
+            "asks": [["90000", "3"]],
+        },
+    }
+    with pytest.raises(UsdmRawEventError, match="crossed or locked"):
+        _validate_event(crossed)
+
+
+def test_usdm_recorder_rejects_rest_gap_backfill_for_non_trade_events():
+    with pytest.raises(UsdmRawEventError, match="depth event requires"):
+        _validate_event(_event(
+            source="REST_GAP_BACKFILL",
+            event_type="depthUpdate",
+            event_key="0123456789abcdef0123456789abcdef:200",
+            sequence_first=200,
+            sequence_last=200,
+            payload={"U": 200, "u": 200, "pu": 199, "E": 1700000000000, "b": [], "a": []},
+        ))

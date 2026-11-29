@@ -107,6 +107,8 @@ def test_usdm_replay_computes_aggressor_cvd_and_utc_session_delta_from_anchor():
 def test_usdm_replay_deduplicates_symbol_global_trade_ids_across_reconnects():
     first = _trade(200, 2, received=2_000, session=SESSION_A)
     duplicate = _trade(200, 2, received=2_100, session=SESSION_B)
+    duplicate["event_time_ms"] = first["event_time_ms"]
+    duplicate["payload"]["T"] = first["payload"]["T"]
     next_trade = _trade(201, 1, received=2_200, maker=True, session=SESSION_B)
     result = replay_usdm_order_flow_events("BTCUSDT", [first, duplicate, next_trade])
     assert result["cvd_value"] == pytest.approx(1.0)

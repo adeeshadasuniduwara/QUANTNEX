@@ -118,8 +118,14 @@ def evaluate_usdm_order_flow_confirmation(
     flow = snapshot.get("trade_flow_60s")
     if not isinstance(flow, dict) or flow.get("coverage") != "OBSERVED_STREAM_WINDOW_NOT_PROVEN_COMPLETE":
         return rejected("Futures aggTrade window provenance is missing or unsupported.")
+    raw_trade_count = flow.get("trade_count")
+    if isinstance(raw_trade_count, bool):
+        return rejected("Futures aggTrade count must be a positive integer.")
+    trade_count_number = _finite_number(raw_trade_count)
+    if trade_count_number is None or trade_count_number < 1 or not trade_count_number.is_integer():
+        return rejected("Futures aggTrade count must be a positive integer.")
+    trade_count = int(trade_count_number)
     try:
-        trade_count = int(flow.get("trade_count"))
         buy_volume = float(flow.get("buy_volume"))
         sell_volume = float(flow.get("sell_volume"))
         total_volume = float(flow.get("total_volume"))
@@ -161,14 +167,17 @@ def evaluate_usdm_order_flow_confirmation(
     if best_bid >= best_ask:
         return rejected("Futures best bid/ask is crossed or locked.")
     mid = (best_bid + best_ask) / 2
-    if mid <= 0:
+    if not math.isfinite(mid) or mid <= 0:
         return rejected("Futures mid-price is invalid.")
     spread_bps = (best_ask - best_bid) / mid * 10_000
     bid_depth_quote = sum(price * quantity for price, quantity in bids)
     ask_depth_quote = sum(price * quantity for price, quantity in asks)
-    if not all(math.isfinite(value) and value > 0 for value in (bid_depth_quote, ask_depth_quote)):
-        return rejected("Futures L2 quote depth is invalid.")
-    depth_imbalance = (bid_depth_quote - ask_depth_quote) / (bid_depth_quote + ask_depth_quote)
+    total_depth_quote = bid_depth_quote + ask_depth_quote
+    if not all(math.isfinite(value) and value > 0 for value in (spread_bps, bid_depth_quote, ask_depth_quote, total_depth_quote)):
+        return rejected("Futures L2 quote depth or spread is invalid.")
+    depth_imbalance = (bid_depth_quote - ask_depth_quote) / total_depth_quote
+    if not math.isfinite(depth_imbalance) or not -1.0 <= depth_imbalance <= 1.0:
+        return rejected("Futures L2 depth imbalance is invalid.")
     if spread_bps > max_spread_bps:
         return rejected(
             f"Futures spread {spread_bps:.3f} bps exceeds the {max_spread_bps:.3f} bps MARKET gate.",
@@ -281,7 +290,10 @@ def select_usdm_market_entry(
         return reject("A valid candle candidate and accepted Futures Order Flow decision are required.")
     if not isinstance(symbol_info, dict) or symbol_info.get("quote_asset") not in {"USDT", "USDC"}:
         return reject("USDⓈ-M quote asset is not supported by the current USD-equivalent cost model.")
-    order_types = {str(value).upper() for value in (symbol_info.get("order_types") or [])}
+    raw_order_types = symbol_info.get("order_types")
+    if not isinstance(raw_order_types, (list, tuple, set)):
+        return reject("USDⓈ-M orderTypes metadata is missing or malformed.")
+    order_types = {str(value).upper() for value in raw_order_types if str(value).strip()}
     if "MARKET" not in order_types:
         return reject("Binance exchange metadata does not advertise MARKET orders for this contract.")
     filters = symbol_info.get("filters")
@@ -295,7 +307,12 @@ def select_usdm_market_entry(
         max_price = Decimal(str(price_filter.get("maxPrice", "0")))
     except (InvalidOperation, TypeError, ValueError):
         return reject("USDⓈ-M PRICE_FILTER values are invalid.")
-    if not tick.is_finite() or tick <= 0 or not min_price.is_finite() or not max_price.is_finite():
+    if (
+        not tick.is_finite() or tick <= 0
+        or not min_price.is_finite() or not max_price.is_finite()
+        or min_price < 0 or max_price < 0
+        or (max_price > 0 and max_price < min_price)
+    ):
         return reject("USDⓈ-M PRICE_FILTER bounds or tick size are invalid.")
 
     side = str(candidate.get("side") or "").upper()

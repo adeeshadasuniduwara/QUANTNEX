@@ -310,6 +310,7 @@ def replay_usdm_order_flow_events(
     sell_quote = Decimal("0")
     duplicate_trade_count = 0
     conflicting_trade_duplicate = False
+    out_of_order_trade_id = False
     backfill_recoveries = 0
     trade_event_count = 0
     depth_seen: dict[tuple[str, str], str] = {}
@@ -325,12 +326,14 @@ def replay_usdm_order_flow_events(
     as_of_received_ms: int | None = None
 
     def apply_pending_live() -> None:
-        nonlocal pending_live
+        nonlocal pending_live, out_of_order_trade_id
         remaining = []
         for pending in sorted(pending_live, key=lambda row: int(row["a"])):
             status = trade_state.ingest(pending)
             if status in {"GAP_PENDING", "GAP_DETECTED"}:
                 remaining.append(pending)
+            elif status == "OUT_OF_ORDER":
+                out_of_order_trade_id = True
         pending_live = remaining
 
     def apply_backfill_and_pending(payload: dict[str, Any]) -> None:
@@ -407,6 +410,8 @@ def replay_usdm_order_flow_events(
                 status = trade_state.ingest(payload)
                 if status in {"GAP_DETECTED", "GAP_PENDING"}:
                     pending_live.append(payload)
+                elif status == "OUT_OF_ORDER":
+                    out_of_order_trade_id = True
         elif kind == "depthSnapshot":
             if interleaved_sessions:
                 book.invalidate("INTERLEAVED_STREAM_SESSION")
@@ -448,6 +453,7 @@ def replay_usdm_order_flow_events(
     observed_delta = buy_volume - sell_volume
     trade_integrity = (
         "CONFLICTING_DUPLICATE_TRADE_ID" if conflicting_trade_duplicate
+        else "OUT_OF_ORDER_TRADE_ID" if out_of_order_trade_id
         else "ID_GAP_UNRECOVERED" if trade_snapshot and trade_snapshot["gap_detected"]
         else "CONTIGUOUS_FROM_SEED" if trade_snapshot and trade_snapshot["coverage_complete"]
         else "INCOMPLETE_NO_TRADE_EVENTS"
@@ -465,11 +471,11 @@ def replay_usdm_order_flow_events(
         }
     cvd_value = (
         trade_snapshot["cvd_value"]
-        if trade_snapshot and not conflicting_trade_duplicate else None
+        if trade_snapshot and not conflicting_trade_duplicate and not out_of_order_trade_id else None
     )
     session_delta = (
         trade_snapshot["session_delta"]
-        if trade_snapshot and not conflicting_trade_duplicate else None
+        if trade_snapshot and not conflicting_trade_duplicate and not out_of_order_trade_id else None
     )
     return {
         "market_type": MARKET_TYPE,
@@ -483,6 +489,7 @@ def replay_usdm_order_flow_events(
         "trade_count": trade_event_count,
         "duplicate_trade_count": duplicate_trade_count,
         "conflicting_trade_duplicate": conflicting_trade_duplicate,
+        "out_of_order_trade_id": out_of_order_trade_id,
         "buy_volume": float(buy_volume),
         "sell_volume": float(sell_volume),
         "observed_delta": float(observed_delta),
@@ -506,6 +513,7 @@ def replay_usdm_order_flow_events(
             trade_snapshot
             and trade_snapshot["session_delta_coverage_complete"]
             and not conflicting_trade_duplicate
+            and not out_of_order_trade_id
         ),
         "session_timezone": "UTC",
         "depth": depth_metrics,

@@ -173,7 +173,7 @@ def test_smoke_run_scans_dynamic_usdm_perpetual_sample_separately(monkeypatch, c
     assert [call[0] for call in futures_calls] == expected
     assert all(call[1] == "5m" and call[2] == 8 for call in futures_calls)
     assert "Eligible TRADING PERPETUAL contracts from exchangeInfo: 11" in output
-    assert "Futures scope: closed 5m candles only" in output
+    assert "closed 5m candles plus on-demand Futures aggTrade/L2 confirmation" in output
     assert "[FUTURES WAIT]" in output
     assert "Execution: DISABLED | Order Flow: NOT_EVALUATED_NO_DIRECTIONAL_SETUP" in output
     assert "Neither sample means every eligible contract was scanned" in output

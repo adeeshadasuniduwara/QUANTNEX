@@ -349,7 +349,20 @@ async def _run_usdm(
                     "  Execution: DISABLED | Order Flow: NOT EVALUATED "
                     "| Market type: BINANCE_USDM_FUTURES"
                 )
-            successful += 1
+            flow_status = (
+                str(flow.get("status") or "").upper()
+                if isinstance(flow, dict) else ""
+            )
+            order_flow_incomplete = flow_status in {"NOT_READY", "UNAVAILABLE", "STALE"}
+            signal_without_flow = isinstance(result.get("signal"), dict) and not isinstance(flow, dict)
+            if order_flow_incomplete or signal_without_flow:
+                failures += 1
+                print(
+                    f"[FUTURES ORDER FLOW INCOMPLETE] {symbol}.P | "
+                    f"status={flow_status or 'MISSING'} | directional signal suppressed."
+                )
+            else:
+                successful += 1
         except BinanceUsdMSignalError as exc:
             if exc.status_code in {403, 418, 429, 451}:
                 provider_unavailable = True

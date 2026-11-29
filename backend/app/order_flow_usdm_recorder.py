@@ -58,6 +58,8 @@ def _validate_event(event):
         except (KeyError, TypeError):
             raise UsdmRawEventError("Futures depth snapshot is missing lastUpdateId.") from None
         if (isinstance(snapshot_id, bool) or not isinstance(snapshot_id, int) or snapshot_id < 0
+                or isinstance(first, bool) or not isinstance(first, int)
+                or isinstance(last, bool) or not isinstance(last, int)
                 or first != snapshot_id or last != snapshot_id
                 or key != f"{session}:{snapshot_id}"):
             raise UsdmRawEventError("Futures depth snapshot identity or sequence anchor is invalid.")
@@ -91,7 +93,9 @@ def _validate_event(event):
             payload_first, payload_last, previous = payload["U"], payload["u"], payload["pu"]
         except (KeyError, TypeError):
             raise UsdmRawEventError("Futures depth update is missing sequence fields.") from None
-        if (payload_first != first or payload_last != last or isinstance(previous, bool)
+        if (isinstance(payload_first, bool) or not isinstance(payload_first, int)
+                or isinstance(payload_last, bool) or not isinstance(payload_last, int)
+                or payload_first != first or payload_last != last or isinstance(previous, bool)
                 or not isinstance(previous, int) or previous < 0):
             raise UsdmRawEventError("Futures depth update payload and recorded sequence fields disagree.")
     if kind in {"markPriceUpdate", "forceOrder"} and source != "WEBSOCKET":

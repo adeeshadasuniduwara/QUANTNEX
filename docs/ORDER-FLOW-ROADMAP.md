@@ -974,7 +974,9 @@ Next core work: validate a real retained Spot archive and run same-fold cost-adj
 - Live provider limitation: latest inspected Actions run (2026-11-28, run 46127980928) received HTTP 451 from USDⓈ-M exchangeInfo. No live Futures integration claim is made until a reachable public-provider run succeeds.
 - See `docs/BINANCE-ORDER-FLOW-CAPABILITY-MATRIX.md` and `docs/USDM-FUTURES-SIGNAL-ENGINE.md`.
 
-## C35 — USDⓈ-M eligible-universe hardening (2026-11-29, implementation in progress)
+## C35 — USDⓈ-M eligible-universe hardening (2026-11-29, merged PR #327)
+
+- PR [#327](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/327) squash-merged to `main` as `940b01486f112915397bd389489b12381489197a`. Backend CI passed 714 tests on Python 3.12; Backend/Web CI passed 714 tests on Python 3.12 and Python 3.14 and `web-check` passed. Main contains the merge commit. No separate post-merge status context was returned.
 
 - Live Binance exchangeInfo schema review showed active `PERPETUAL` rows can include `underlyingType=INDEX`, `underlyingType=PREMARKET`, and quote assets outside the Futures signal engine's USD-equivalent cost model (`BTC`, `USD1`, `U`, etc.). C34's initial filter admitted these rows to the symbol map even though some would later be rejected at the MARKET gate.
 - Tighten discovery to `status=TRADING`, `contractType=PERPETUAL`, `underlyingType=COIN`, and quote asset `USDT` or `USDC`; persist the underlying type/subtype metadata and recheck the same contract class at the entry gate.

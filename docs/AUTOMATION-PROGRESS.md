@@ -1790,7 +1790,8 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 **Branch:** `fix/usdm-universe-filter-unsupported-contracts-20261129`
 **Base:** `main` at `2bd8851199c5184745321bed28543fdf0d4ec0cb` (C34 documentation follow-up merge)
-**Status:** implementation and deterministic tests complete; PR #327 is green and awaiting final diff/merge review.
+**PR:** [#327](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/327), squash-merged as `940b01486f112915397bd389489b12381489197a`  
+**Status:** merged to `main`; merge commit and both code guards are verified in the main tree.
 
 ### Finding
 - `get_binance_usdm_symbol_info()` previously filtered only `status=TRADING` and `contractType=PERPETUAL`. Binance Futures exchangeInfo can also return active index and premarket underlyings and perpetuals quoted in assets the engine's USD-equivalent cost model does not support. The later MARKET gate rejected unsupported quote assets, but unsupported index/premarket rows could reach the analysis and Order Flow path.
@@ -1805,6 +1806,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 ### Validation
 - Backend CI [#46239160108](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46239160108): **714 passed** on Python 3.12.
 - Backend/Web CI [#46239160116](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46239160116): **714 passed** on Python 3.12 and **714 passed** on Python 3.14; `web-check` passed.
+- PR #327 was squash-merged to `main` as `940b01486f112915397bd389489b12381489197a`; post-merge fetch confirmed the universe filter and entry gate are present. The combined-status query returned no post-merge status contexts, so no separate post-merge CI pass is claimed.
 
 ### Independent read-only Binance connector spot check
 - BTCUSDT compressed aggregate trades: 1,000 events from 2026-11-29 07:34:38.933Z to 07:37:03.672Z; observed 61.532 BTC aggressive-buy and 45.243 BTC aggressive-sell volume, delta +16.289 BTC, delta ratio +0.1526. This is a bounded sample, not complete CVD/session delta.
@@ -1823,6 +1825,6 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 - `docs/AUTOMATION-PROGRESS.md`
 
 ### Next
-1. Reconfirm PR #327's latest-main base, mergeability, CI checks and full diff; merge only if still green.
-2. Re-run the live USDⓈ-M universe scan from a reachable application runner and record a fresh exchangeInfo serverTime before reporting counts.
-3. Continue Futures CVD/session-delta replay, then OI/funding/liquidation integration and LIMIT fill modelling; keep paper-only safety.
+1. Re-run the live USDⓈ-M universe scan from a reachable application runner and record a fresh exchangeInfo serverTime before reporting counts.
+2. Continue Futures CVD/session-delta replay with reconnect, duplicate, gap, seed-continuity and UTC-boundary tests.
+3. Integrate OI/funding/liquidation context only after provenance and retention tests; then build a realistic LIMIT fill/partial-fill paper model. Keep all execution disabled.

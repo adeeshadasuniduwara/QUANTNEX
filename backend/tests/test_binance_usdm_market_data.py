@@ -8,26 +8,60 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def test_usdm_universe_filters_to_trading_perpetuals(monkeypatch):
+def test_usdm_universe_filters_to_supported_crypto_perpetuals(monkeypatch):
     payload = {"symbols": [
-        {"symbol":"BTCUSDT","status":"TRADING","contractType":"PERPETUAL","baseAsset":"BTC","quoteAsset":"USDT","marginAsset":"USDT","pricePrecision":2,"quantityPrecision":3,"baseAssetPrecision":8,"quoteAssetPrecision":8,"quotePrecision":8,"orderTypes":["LIMIT","MARKET"],"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.10"}]},
-        {"symbol":"BTCUSDT_260925","status":"TRADING","contractType":"CURRENT_QUARTER","baseAsset":"BTC","quoteAsset":"USDT"},
-        {"symbol":"OLDUSDT","status":"PENDING_TRADING","contractType":"PERPETUAL","baseAsset":"OLD","quoteAsset":"USDT"},
-        {"symbol":"ETHUSD_PERP","status":"TRADING","contractType":"PERPETUAL","baseAsset":"ETH","quoteAsset":"USD","marginAsset":"BTC"},
+        {"symbol": "BTCUSDT", "status": "TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "COIN", "underlyingSubType": ["Crypto", "PoW"],
+         "baseAsset": "BTC", "quoteAsset": "USDT", "marginAsset": "USDT",
+         "pricePrecision": 2, "quantityPrecision": 3, "baseAssetPrecision": 8,
+         "quoteAssetPrecision": 8, "quotePrecision": 8, "orderTypes": ["LIMIT", "MARKET"],
+         "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.10"}]},
+        {"symbol": "ETHUSDC", "status": "TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "COIN", "underlyingSubType": ["Crypto", "Layer-1"],
+         "baseAsset": "ETH", "quoteAsset": "USDC", "marginAsset": "USDC",
+         "pricePrecision": 2, "quantityPrecision": 3, "orderTypes": ["LIMIT", "MARKET"],
+         "filters": []},
+        {"symbol": "BTCUSDT_260925", "status": "TRADING", "contractType": "CURRENT_QUARTER",
+         "underlyingType": "COIN", "baseAsset": "BTC", "quoteAsset": "USDT"},
+        {"symbol": "OLDUSDT", "status": "PENDING_TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "COIN", "baseAsset": "OLD", "quoteAsset": "USDT"},
+        {"symbol": "BTCDOMUSDT", "status": "TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "INDEX", "baseAsset": "BTCDOM", "quoteAsset": "USDT"},
+        {"symbol": "PREDICTUSDT", "status": "TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "PREMARKET", "baseAsset": "PREDICT", "quoteAsset": "USDT"},
+        {"symbol": "ETHBTC", "status": "TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "COIN", "baseAsset": "ETH", "quoteAsset": "BTC"},
+        {"symbol": "BTCUSD1", "status": "TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "COIN", "baseAsset": "BTC", "quoteAsset": "USD1"},
+        {"symbol": "BTCU", "status": "TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "COIN", "baseAsset": "BTC", "quoteAsset": "U"},
+        {"symbol": "NOUNDERLYINGUSDT", "status": "TRADING", "contractType": "PERPETUAL",
+         "baseAsset": "NOUNDERLYING", "quoteAsset": "USDT"},
+        {"symbol": "ETHUSD_PERP", "status": "TRADING", "contractType": "PERPETUAL",
+         "underlyingType": "COIN", "baseAsset": "ETH", "quoteAsset": "USD", "marginAsset": "BTC"},
     ]}
+
     async def fake_request(_client, path, params=None):
         assert path == "/fapi/v1/exchangeInfo"
         return payload
+
     monkeypatch.setattr(futures, "_request_json", fake_request)
     monkeypatch.setattr(futures, "_CACHE", None)
     info = asyncio.run(futures.get_binance_usdm_symbol_info(force_refresh=True))
-    assert set(info) == {"BTCUSDT"}  # underscore-delimited COIN-M-style contract is intentionally excluded
+
+    assert set(info) == {"BTCUSDT", "ETHUSDC"}
     assert info["BTCUSDT"]["filters"]["PRICE_FILTER"]["tickSize"] == "0.10"
     assert info["BTCUSDT"]["order_types"] == ["LIMIT", "MARKET"]
     assert info["BTCUSDT"]["base_asset_precision"] == 8
     assert info["BTCUSDT"]["quote_asset_precision"] == 8
-    assert "ETHUSD_PERP" not in info  # COIN-M-style symbols are not USDⓈ-M chart instruments
-
+    assert info["BTCUSDT"]["underlying_type"] == "COIN"
+    assert info["BTCUSDT"]["underlying_sub_type"] == ["Crypto", "PoW"]
+    assert info["ETHUSDC"]["quote_asset"] == "USDC"
+    for excluded in (
+        "BTCUSDT_260925", "OLDUSDT", "BTCDOMUSDT", "PREDICTUSDT",
+        "ETHBTC", "BTCUSD1", "BTCU", "NOUNDERLYINGUSDT", "ETHUSD_PERP",
+    ):
+        assert excluded not in info
 
 def test_usdm_candles_drop_open_and_malformed_rows(monkeypatch):
     now = int(datetime.now(timezone.utc).timestamp() * 1000)

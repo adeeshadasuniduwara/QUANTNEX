@@ -964,7 +964,7 @@ Next core work: validate a real retained Spot archive and run same-fold cost-adj
 ## C34 — USDⓈ-M Order Flow signal gate (2026-11-29, pending CI)
 
 - Futures candle candidates now require their own live USDⓈ-M aggTrade + sequence-validated L2 snapshot before a directional signal can be emitted.
-- The Futures manager retains its five-stream cap but adds on-demand LRU leases for any active symbol discovered by the USDⓈ-M exchange metadata adapter. A leased stream cannot be evicted; if all five slots are leased, the request returns explicit NOT_READY.
+- The Futures manager retains its five-stream cap but adds on-demand LRU leases for any active symbol discovered by the USDⓈ-M exchange metadata adapter. A leased stream cannot be evicted; if all five slots are leased, the request returns explicit NOT_READY. LRU eviction now waits for pending recorder tasks and drains the full per-symbol raw-event queue; a persistence failure blocks eviction and retains queued events. Deterministic tests cover a 300-event backlog and a failed-persistence retry.
 - The gate validates buyer-is-maker aggressor delta, a 60-second observed (not proven complete) trade window, depth freshness/sequence, top-20 quote depth, spread and directional agreement between delta and L2.
 - MARKET entry references the current best ask/bid, respects PRICE_FILTER tick size and orderTypes, records lot/notional constraints, and screens estimated spread + taker fee + slippage. LIMIT fills are not modeled; a failed MARKET gate is WAIT.
 - Futures HTTP 403/418/429/451 is now preserved through the WebSocket stream and classified as provider failure, not a successful WAIT.

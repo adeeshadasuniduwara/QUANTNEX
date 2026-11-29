@@ -106,3 +106,67 @@ def test_usdm_manager_leases_any_symbol_through_bounded_lru_pool(monkeypatch):
         await manager.stop()
 
     asyncio.run(run())
+
+
+def test_usdm_lru_eviction_persists_entire_backlog_before_discarding_stream(monkeypatch):
+    async def run():
+        manager = BinanceUsdmOrderFlowManager(
+            symbols=["BTCUSDT", "ETHUSDT"],
+            max_streams=2,
+            stream_factory=ReadyStream,
+        )
+        persisted = []
+        monkeypatch.setattr(
+            manager,
+            "_persist",
+            lambda batch: persisted.extend(batch) or {"stored": len(batch)},
+        )
+        await manager.start()
+        stream = manager.streams["BTCUSDT"]
+        stream.capture_events.extend({"event_key": str(index)} for index in range(300))
+
+        result = await manager.get_signal_snapshot("SOLUSDT", wait_seconds=0.2)
+
+        assert result["signal_ready"] is True
+        assert "BTCUSDT" not in manager.streams
+        assert "SOLUSDT" in manager.streams
+        assert len(persisted) == 300
+        assert {event["event_key"] for event in persisted} == {
+            str(index) for index in range(300)
+        }
+        assert manager.persisted_events == 300
+        await manager.stop()
+
+    asyncio.run(run())
+
+
+def test_usdm_lru_eviction_keeps_stream_and_events_when_persistence_fails(monkeypatch):
+    async def run():
+        manager = BinanceUsdmOrderFlowManager(
+            symbols=["BTCUSDT", "ETHUSDT"],
+            max_streams=2,
+            stream_factory=ReadyStream,
+        )
+        await manager.start()
+        stream = manager.streams["BTCUSDT"]
+        stream.capture_events.append({"event_key": "must-not-be-lost"})
+
+        def fail_persist(_batch):
+            raise RuntimeError("database temporarily unavailable")
+
+        monkeypatch.setattr(manager, "_persist", fail_persist)
+        with pytest.raises(UsdmStreamError, match="raw events remain unpersisted"):
+            await manager.get_signal_snapshot("SOLUSDT", wait_seconds=0.2)
+
+        assert manager.streams["BTCUSDT"] is stream
+        assert list(stream.capture_events) == [{"event_key": "must-not-be-lost"}]
+        assert "SOLUSDT" not in manager.streams
+
+        monkeypatch.setattr(manager, "_persist", lambda batch: {"stored": len(batch)})
+        # The completed stream can be safely drained and replaced on retry.
+        retried = await manager.get_signal_snapshot("BTCUSDT", wait_seconds=0.2)
+        assert retried["signal_ready"] is True
+        assert list(stream.capture_events) == []
+        await manager.stop()
+
+    asyncio.run(run())

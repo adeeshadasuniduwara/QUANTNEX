@@ -21,7 +21,7 @@ def _validate_event(event):
     if not re.fullmatch(r"[A-Z0-9]{5,25}", symbol):
         raise UsdmRawEventError("Invalid USDⓈ-M Futures symbol.")
     kind = event.get("event_type")
-    if kind not in {"aggTrade", "depthUpdate", "markPriceUpdate", "forceOrder"}:
+    if kind not in {"aggTrade", "depthSnapshot", "depthUpdate", "markPriceUpdate", "forceOrder"}:
         raise UsdmRawEventError("Unsupported USDⓈ-M Futures event type.")
     key = str(event.get("event_key") or "")
     payload = event.get("payload")
@@ -32,11 +32,70 @@ def _validate_event(event):
         raise UsdmRawEventError("Futures event timestamps must be positive integer milliseconds.")
     source = str(event.get("source") or "WEBSOCKET")
     session = str(event.get("stream_session_id") or "")
-    if source not in {"WEBSOCKET", "REST_SNAPSHOT"} or not re.fullmatch(r"[a-f0-9]{32}", session):
+    if source not in {"WEBSOCKET", "REST_SNAPSHOT", "REST_GAP_BACKFILL"} or not re.fullmatch(r"[a-f0-9]{32}", session):
         raise UsdmRawEventError("Invalid Futures event source or stream session.")
     first, last = event.get("sequence_first"), event.get("sequence_last")
-    if kind == "depthUpdate" and (not isinstance(first, int) or not isinstance(last, int) or first <= 0 or last < first):
-        raise UsdmRawEventError("Futures depth event requires a valid sequence range.")
+    if kind == "aggTrade":
+        if source not in {"WEBSOCKET", "REST_GAP_BACKFILL"}:
+            raise UsdmRawEventError("Futures aggregate trades require WebSocket or explicit REST gap-backfill provenance.")
+        try:
+            trade_id = int(payload["a"])
+            trade_ms = int(payload["T"])
+            price, quantity = float(payload["p"]), float(payload["q"])
+            maker = payload["m"]
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise UsdmRawEventError("Futures aggregate trade is missing required fields.") from None
+        if (trade_id < 0 or str(trade_id) != str(payload["a"]) or trade_ms != event_ms
+                or key != str(trade_id) or not isinstance(maker, bool)
+                or not math.isfinite(price) or not math.isfinite(quantity)
+                or price <= 0 or quantity <= 0):
+            raise UsdmRawEventError("Futures aggregate trade identity, time, price, quantity or side is invalid.")
+    if kind == "depthSnapshot":
+        if source != "REST_SNAPSHOT" or event_ms != received_ms:
+            raise UsdmRawEventError("Futures depth snapshots require REST receive-time provenance.")
+        try:
+            snapshot_id = payload["lastUpdateId"]
+        except (KeyError, TypeError):
+            raise UsdmRawEventError("Futures depth snapshot is missing lastUpdateId.") from None
+        if (isinstance(snapshot_id, bool) or not isinstance(snapshot_id, int) or snapshot_id < 0
+                or first != snapshot_id or last != snapshot_id
+                or key != f"{session}:{snapshot_id}"):
+            raise UsdmRawEventError("Futures depth snapshot identity or sequence anchor is invalid.")
+        normalized_sides = []
+        for side_name in ("bids", "asks"):
+            levels = payload.get(side_name)
+            if not isinstance(levels, list) or not levels:
+                raise UsdmRawEventError("Futures depth snapshot requires non-empty bid and ask arrays.")
+            parsed = []
+            seen_prices = set()
+            for level in levels:
+                if not isinstance(level, (list, tuple)) or len(level) < 2:
+                    raise UsdmRawEventError("Futures depth snapshot level is malformed.")
+                try:
+                    price, quantity = float(level[0]), float(level[1])
+                except (TypeError, ValueError, OverflowError):
+                    raise UsdmRawEventError("Futures depth snapshot level is not numeric.") from None
+                if not math.isfinite(price) or not math.isfinite(quantity) or price <= 0 or quantity <= 0 or price in seen_prices:
+                    raise UsdmRawEventError("Futures depth snapshot level is invalid or duplicated.")
+                seen_prices.add(price)
+                parsed.append(price)
+            normalized_sides.append(parsed)
+        if max(normalized_sides[0]) >= min(normalized_sides[1]):
+            raise UsdmRawEventError("Futures depth snapshot is crossed or locked.")
+    if kind == "depthUpdate":
+        if (source != "WEBSOCKET" or not isinstance(first, int) or isinstance(first, bool)
+                or not isinstance(last, int) or isinstance(last, bool) or first <= 0 or last < first
+                or key != f"{session}:{last}"):
+            raise UsdmRawEventError("Futures depth event requires a session-scoped key and valid sequence range.")
+        try:
+            payload_first, payload_last, previous = payload["U"], payload["u"], payload["pu"]
+        except (KeyError, TypeError):
+            raise UsdmRawEventError("Futures depth update is missing sequence fields.") from None
+        if (payload_first != first or payload_last != last or isinstance(previous, bool)
+                or not isinstance(previous, int) or previous < 0):
+            raise UsdmRawEventError("Futures depth update payload and recorded sequence fields disagree.")
+    if kind in {"markPriceUpdate", "forceOrder"} and source != "WEBSOCKET":
+        raise UsdmRawEventError("Futures derivatives context events require WebSocket provenance.")
     if kind == "markPriceUpdate":
         try:
             mark, index, funding = float(payload["p"]), float(payload["i"]), float(payload["r"])

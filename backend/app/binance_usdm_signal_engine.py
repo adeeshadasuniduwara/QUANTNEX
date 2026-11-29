@@ -103,6 +103,7 @@ def evaluate_usdm_order_flow_confirmation(
         return rejected(
             str(snapshot.get("signal_not_ready_reason") or snapshot.get("last_error") or "Futures stream is not ready."),
             "NOT_READY",
+            provider_status_code=snapshot.get("last_error_status_code"),
         )
     if snapshot.get("sequence_valid") is not True or snapshot.get("depth_ready") is not True:
         return rejected("Futures L2 snapshot bridge or pu sequence is not valid.", "NOT_READY")
@@ -513,6 +514,13 @@ async def analyze_usdm_futures_signal(
         snapshot = None
 
     result["order_flow"] = flow_decision
+    provider_status_code = flow_decision.get("provider_status_code")
+    if provider_status_code in {403, 418, 429, 451}:
+        raise BinanceUsdMSignalError(
+            f"Binance USDⓈ-M Order Flow provider returned HTTP {provider_status_code}; "
+            "the Futures candidate was not evaluated as a market signal.",
+            status_code=provider_status_code,
+        )
     if flow_decision.get("accepted") is not True:
         reason = str(flow_decision.get("reason") or "Futures Order Flow did not qualify.")
         result["status"] = "WAIT"

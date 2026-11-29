@@ -13,7 +13,7 @@ import httpx
 from websockets.asyncio.client import connect
 from .binance_usdm_order_flow import (
     MARKET_TYPE, FuturesOrderFlowError, normalize_usdm_agg_trade,
-    normalize_usdm_depth_update, normalize_usdm_mark_price, normalize_usdm_force_order,
+    normalize_usdm_depth_update, normalize_usdm_depth_snapshot, normalize_usdm_mark_price, normalize_usdm_force_order,
 )
 
 WS_BASE = "wss://fstream.binance.com/stream"
@@ -92,6 +92,29 @@ class BinanceUsdmOrderFlowStream:
                 raise UsdmStreamError("Futures bootstrap queue overflow.")
             await queue.put((kind, data, int(time.time() * 1000)))
 
+    def _apply_snapshot(self, payload, received_ms):
+        """Archive the REST book anchor before any buffered diff is applied."""
+        event = normalize_usdm_depth_snapshot(
+            self.symbol, payload, received_at_ms=received_ms
+        )
+        event.update({"source": "REST_SNAPSHOT", "stream_session_id": self.session_id})
+        snapshot_id = event["payload"]["lastUpdateId"]
+        event["event_key"] = f"{self.session_id}:{snapshot_id}"
+        self.snapshot_update_id = snapshot_id
+        self.last_update_id = None
+        self.bids = {
+            float(price): float(quantity)
+            for price, quantity in event["payload"]["bids"]
+        }
+        self.asks = {
+            float(price): float(quantity)
+            for price, quantity in event["payload"]["asks"]
+        }
+        self.sequence_valid = False
+        self.last_depth_at = None
+        self._queue(event)
+        return event
+
     def _apply_depth(self, event):
         if event["market_type"] != MARKET_TYPE or event["symbol"] != self.symbol:
             raise UsdmStreamError("Cross-market or cross-symbol Futures depth event rejected.")
@@ -118,7 +141,9 @@ class BinanceUsdmOrderFlowStream:
         self.sequence_valid = True
         self.last_depth_at = datetime.fromtimestamp(event["event_time_ms"] / 1000, tz=timezone.utc)
         self.last_message_at = datetime.now(timezone.utc)
-        self._queue({**event, "source":"WEBSOCKET", "stream_session_id":self.session_id})
+        queued = {**event, "source": "WEBSOCKET", "stream_session_id": self.session_id}
+        queued["event_key"] = f"{self.session_id}:{p['u']}"
+        self._queue(queued)
         return True
 
     def _apply_trade(self, data, received_ms):
@@ -176,26 +201,7 @@ class BinanceUsdmOrderFlowStream:
             if (not isinstance(snapshot, dict) or isinstance(snapshot.get("lastUpdateId"), bool)
                     or not isinstance(snapshot.get("lastUpdateId"), int) or snapshot["lastUpdateId"] < 0):
                 raise UsdmStreamError("Invalid USDⓈ-M Futures REST depth snapshot.")
-            def snapshot_side(rows):
-                if not isinstance(rows, list):
-                    raise UsdmStreamError("Futures REST snapshot side must be an array.")
-                result = {}
-                for level in rows:
-                    if not isinstance(level, (list, tuple)) or len(level) < 2:
-                        raise UsdmStreamError("Malformed Futures REST snapshot price level.")
-                    try:
-                        price, quantity = float(level[0]), float(level[1])
-                    except (TypeError, ValueError, OverflowError):
-                        raise UsdmStreamError("Non-numeric Futures REST snapshot level.") from None
-                    if not math.isfinite(price) or not math.isfinite(quantity) or price <= 0 or quantity < 0:
-                        raise UsdmStreamError("Out-of-range Futures REST snapshot level.")
-                    if quantity > 0:
-                        result[price] = quantity
-                return result
-            self.snapshot_update_id = snapshot["lastUpdateId"]
-            self.last_update_id = None
-            self.bids = snapshot_side(snapshot.get("bids"))
-            self.asks = snapshot_side(snapshot.get("asks"))
+            self._apply_snapshot(snapshot, int(time.time() * 1000))
             deadline = time.monotonic() + 10
             while not stop_event.is_set() and not self.sequence_valid:
                 remaining = deadline-time.monotonic()

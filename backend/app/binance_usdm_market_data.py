@@ -104,8 +104,16 @@ async def get_binance_usdm_symbol_info(force_refresh: bool = False) -> dict[str,
             if not isinstance(row, dict):
                 continue
             symbol = str(row.get("symbol") or "").upper()
-            if (row.get("status") != "TRADING" or row.get("contractType") != "PERPETUAL"
-                    or not symbol.isalnum() or not row.get("baseAsset") or not row.get("quoteAsset")):
+            underlying_type = str(row.get("underlyingType") or "").upper()
+            quote_asset = str(row.get("quoteAsset") or "").upper()
+            if (
+                row.get("status") != "TRADING"
+                or row.get("contractType") != "PERPETUAL"
+                or underlying_type != "COIN"
+                or quote_asset not in {"USDT", "USDC"}
+                or not symbol.isalnum()
+                or not row.get("baseAsset")
+            ):
                 continue
             filters = {
                 str(f.get("filterType")): f
@@ -117,8 +125,11 @@ async def get_binance_usdm_symbol_info(force_refresh: bool = False) -> dict[str,
                 "base_asset": str(row.get("baseAsset") or "").upper(),
                 "quote_asset": str(row.get("quoteAsset") or "").upper(),
                 "margin_asset": str(row.get("marginAsset") or "").upper(),
+                "quote_asset": quote_asset,
                 "status": row.get("status"),
                 "contract_type": row.get("contractType"),
+                "underlying_type": underlying_type,
+                "underlying_sub_type": list(row.get("underlyingSubType") or []),
                 "price_precision": row.get("pricePrecision"),
                 "quantity_precision": row.get("quantityPrecision"),
                 "base_asset_precision": row.get("baseAssetPrecision"),

@@ -121,6 +121,10 @@ async def get_binance_usdm_symbol_info(force_refresh: bool = False) -> dict[str,
                 "contract_type": row.get("contractType"),
                 "price_precision": row.get("pricePrecision"),
                 "quantity_precision": row.get("quantityPrecision"),
+                "base_asset_precision": row.get("baseAssetPrecision"),
+                "quote_asset_precision": row.get("quoteAssetPrecision"),
+                "quote_precision": row.get("quotePrecision"),
+                "order_types": list(row.get("orderTypes") or []),
                 "filters": filters,
             }
         if not symbols:

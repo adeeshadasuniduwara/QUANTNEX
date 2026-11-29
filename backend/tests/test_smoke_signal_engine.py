@@ -145,7 +145,12 @@ def test_smoke_run_scans_dynamic_usdm_perpetual_sample_separately(monkeypatch, c
             "confluence_score": 0,
             "message": "WAIT — no qualifying closed-candle setup.",
             "execution_enabled": False,
-            "order_flow_enabled": False,
+            "order_flow_enabled": True,
+            "order_flow": {
+                "status": "NOT_EVALUATED_NO_DIRECTIONAL_SETUP",
+                "accepted": None,
+                "cvd_status": "UNAVAILABLE_NOT_RETAINED_BY_CURRENT_USDM_STREAM",
+            },
         }
 
     monkeypatch.setattr(smoke, "get_binance_spot_symbols", fake_spot_universe)
@@ -168,9 +173,9 @@ def test_smoke_run_scans_dynamic_usdm_perpetual_sample_separately(monkeypatch, c
     assert [call[0] for call in futures_calls] == expected
     assert all(call[1] == "5m" and call[2] == 8 for call in futures_calls)
     assert "Eligible TRADING PERPETUAL contracts from exchangeInfo: 11" in output
-    assert "Futures scope: closed 5m candles only" in output
+    assert "closed 5m candles plus on-demand Futures aggTrade/L2 confirmation" in output
     assert "[FUTURES WAIT]" in output
-    assert "Execution: DISABLED | Order Flow: NOT AVAILABLE" in output
+    assert "Execution: DISABLED | Order Flow: NOT_EVALUATED_NO_DIRECTIONAL_SETUP" in output
     assert "Neither sample means every eligible contract was scanned" in output
 
 
@@ -502,3 +507,82 @@ def test_smoke_exit_status_includes_independent_order_flow_probe_failures(monkey
     assert result == 1
     assert "0 ready Spot Order Flow probe(s)" in output
     assert "1 Order Flow probe failure(s)" in output
+
+
+def test_usdm_http_429_during_order_flow_stops_remaining_futures_pairs(monkeypatch, capsys):
+    import smoke_signal_engine as smoke
+
+    async def fake_spot_universe():
+        return ["BTCUSDT"]
+
+    async def fake_spot_build(*_args):
+        return {"provider": "Binance Spot", "signal": None, "confluence_score": 0}
+
+    async def fake_usdm_universe():
+        return ["BTCUSDT", "ETHUSDT"]
+
+    calls = []
+
+    async def rate_limited_signal(symbol, *_args, **_kwargs):
+        calls.append(symbol)
+        raise smoke.BinanceUsdMSignalError(
+            "Futures Order Flow provider returned HTTP 429", status_code=429
+        )
+
+    monkeypatch.setattr(smoke, "get_binance_spot_symbols", fake_spot_universe)
+    monkeypatch.setattr(smoke, "build_signal", fake_spot_build)
+    monkeypatch.setattr(smoke, "get_binance_usdm_symbols", fake_usdm_universe)
+    monkeypatch.setattr(smoke, "analyze_usdm_futures_signal", rate_limited_signal)
+
+    result = asyncio.run(_run(
+        None, 8, universe_sample_size=1, sample_day=0,
+        include_usdm=True, usdm_universe_sample_size=2,
+    ))
+    output = capsys.readouterr().out
+    assert result == 1
+    assert calls == ["BTCUSDT"]
+    assert "[FUTURES UNAVAILABLE]" in output
+    assert "HTTP 429" in output
+    assert "not a WAIT" in output
+
+
+def test_usdm_smoke_counts_not_ready_order_flow_as_failure_not_successful_wait(monkeypatch, capsys):
+    import smoke_signal_engine as smoke
+
+    async def fake_spot_universe():
+        return ["BTCUSDT"]
+
+    async def fake_spot_build(*_args):
+        return {"provider": "Binance Spot", "signal": None, "confluence_score": 0}
+
+    async def fake_usdm_universe():
+        return ["BTCUSDT"]
+
+    async def fake_usdm_analyze(*_args, **_kwargs):
+        return {
+            "market_type": "BINANCE_USDM_FUTURES",
+            "status": "WAIT",
+            "signal": None,
+            "confluence_score": 8,
+            "message": "WAIT — Futures Order Flow is not ready.",
+            "order_flow": {
+                "status": "NOT_READY",
+                "accepted": False,
+                "reason": "Waiting for fresh aggTrade and sequence-valid L2.",
+            },
+        }
+
+    monkeypatch.setattr(smoke, "get_binance_spot_symbols", fake_spot_universe)
+    monkeypatch.setattr(smoke, "build_signal", fake_spot_build)
+    monkeypatch.setattr(smoke, "get_binance_usdm_symbols", fake_usdm_universe)
+    monkeypatch.setattr(smoke, "analyze_usdm_futures_signal", fake_usdm_analyze)
+
+    result = asyncio.run(_run(
+        None, 8, universe_sample_size=1, sample_day=0,
+        include_usdm=True, usdm_universe_sample_size=1,
+    ))
+    output = capsys.readouterr().out
+    assert result == 1
+    assert "[FUTURES ORDER FLOW INCOMPLETE]" in output
+    assert "0 successful scan(s)" in output
+    assert "1 provider/error failure(s)" in output

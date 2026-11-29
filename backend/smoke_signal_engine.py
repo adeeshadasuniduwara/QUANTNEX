@@ -264,10 +264,11 @@ async def _run_usdm(
     min_score: int,
     sample_day: int | None = None,
 ) -> tuple[int, int, int]:
-    """Run a separate, read-only rotating sample of active USDⓈ-M perpetuals.
+    """Run a separate read-only rotating sample of active USDⓈ-M perpetuals.
 
-    Futures currently has a candle-only monitor engine. This smoke path must
-    never imply Spot Order Flow, adaptive execution, or order placement.
+    Candidate Futures setups require their own on-demand aggTrade and
+    sequence-validated L2 stream. This smoke path does not imply CVD/session
+    completeness, adaptive LIMIT fills, or order placement.
     """
     try:
         universe = await get_binance_usdm_symbols()
@@ -299,7 +300,7 @@ async def _run_usdm(
     print("QUANTNEX Binance USDⓈ-M Futures read-only candle smoke test")
     print(f"Eligible TRADING PERPETUAL contracts from exchangeInfo: {len(universe)}")
     print(f"Rotating USDⓈ-M smoke sample: {len(symbols)} contracts (sample day={day_label})")
-    print("Futures scope: closed 5m candles only; no Futures Order Flow, no adaptive execution and no orders.")
+    print("Futures scope: closed 5m candles plus on-demand Futures aggTrade/L2 confirmation for candidates; no CVD/session completeness, LIMIT fill model or orders.")
 
     successful = 0
     skipped = 0
@@ -329,15 +330,48 @@ async def _run_usdm(
                     f"[FUTURES WAIT] {symbol}.P | "
                     f"confluence={_format_diagnostic_value(result.get('confluence_score')) or 'n/a'} | {reason}"
                 )
-            print("  Execution: DISABLED | Order Flow: NOT AVAILABLE | Market type: BINANCE_USDM_FUTURES")
-            successful += 1
-        except BinanceUsdMSignalError as exc:
-            if exc.status_code == 451:
-                provider_unavailable = True
+            flow = result.get("order_flow")
+            if isinstance(flow, dict):
+                flow_fields = [
+                    f"delta_ratio={_format_diagnostic_value(flow.get('delta_ratio')) or 'n/a'}",
+                    f"depth_imbalance={_format_diagnostic_value(flow.get('depth_imbalance')) or 'n/a'}",
+                    f"spread_bps={_format_diagnostic_value(flow.get('spread_bps')) or 'n/a'}",
+                    f"cvd={_format_diagnostic_value(flow.get('cvd_status')) or 'n/a'}",
+                ]
                 print(
-                    "[FUTURES UNAVAILABLE] Binance USDⓈ-M returned HTTP 451 during candle retrieval; "
-                    f"stopping the Futures sample after {successful} completed scan(s). "
-                    "This is provider access restriction, not a WAIT."
+                    f"  Execution: DISABLED | Order Flow: {flow.get('status', 'UNKNOWN')} "
+                    f"| accepted={str(flow.get('accepted')).lower()} | "
+                    + " | ".join(flow_fields)
+                    + " | Market type: BINANCE_USDM_FUTURES"
+                )
+            else:
+                print(
+                    "  Execution: DISABLED | Order Flow: NOT EVALUATED "
+                    "| Market type: BINANCE_USDM_FUTURES"
+                )
+            flow_status = (
+                str(flow.get("status") or "").upper()
+                if isinstance(flow, dict) else ""
+            )
+            order_flow_incomplete = flow_status in {"NOT_READY", "UNAVAILABLE", "STALE"}
+            signal_without_flow = isinstance(result.get("signal"), dict) and not isinstance(flow, dict)
+            if order_flow_incomplete or signal_without_flow:
+                failures += 1
+                print(
+                    f"[FUTURES ORDER FLOW INCOMPLETE] {symbol}.P | "
+                    f"status={flow_status or 'MISSING'} | directional signal suppressed."
+                )
+            else:
+                successful += 1
+        except BinanceUsdMSignalError as exc:
+            if exc.status_code in {403, 418, 429, 451}:
+                provider_unavailable = True
+                if exc.status_code != 451:
+                    failures += 1
+                print(
+                    f"[FUTURES UNAVAILABLE] Binance USDⓈ-M returned HTTP {exc.status_code} "
+                    "during candle retrieval or Order Flow retrieval; stopping the Futures sample "
+                    f"after {successful} completed scan(s). This is a provider restriction, not a WAIT."
                 )
                 break
             detail = str(exc)

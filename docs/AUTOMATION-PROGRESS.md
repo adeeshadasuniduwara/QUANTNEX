@@ -1731,3 +1731,55 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 1. Validate a retained Spot archive through manifest, receive-time ordering, capture-gap, trade-ID, depth-sequence and UTC-session checks; then run matched chronological candle-only / AGGRESSOR_ONLY / L2_ONLY / COMBINED / CVD ablations with modeled fees, spread, slippage and limit fill assumptions.
 2. Audit the existing USDⓈ-M stream/derivatives capture modules against the Futures candle signal engine. They are separate from the Spot path and bounded to a small configured capture set; integrate Futures Order Flow into Futures eligibility only after deterministic replay tests and a reachable public-provider validation. Keep HTTP 451 as a provider blocker, not WAIT.
 3. Keep Spot MARKET/LIMIT and combined Order Flow gates unchanged until matched out-of-sample evidence supports any adjustment. Keep COIN-M unsupported until its separate adapter and tests are verified.
+
+## Automation Run 8 — C34 USDⓈ-M Order Flow signal gate (2026-11-29)
+
+**Branch:** `fix/usdm-orderflow-signal-gate-c34-20261129`  
+**Base:** latest inspected `main` at `1cdee076c7c4ccb4d0a6fc846313cba34a658b4e`  
+**Status:** implementation complete; PR #325 is awaiting final CI after the persistence-drain follow-up and merge review.
+
+### Repository inspection
+- Checked latest `main`, open pull requests/issues, recent Actions runs, current Futures signal engine, USDⓈ-M market-data adapter, stream/manager, recorder, smoke runner and related tests.
+- Open PR #324 is an unrelated updater/UI change; it is not being merged or allowed to displace the signal-engine priority. No open issues were returned by the issue search.
+- Latest inspected scheduled signal smoke: 2026-11-28, run `46127980928`. Spot exchangeInfo exposed 1,381 eligible pairs; rotating sample 20/20 candles loaded and all 20 were WAIT (no qualifying setup). One USDCUSDT Spot Order Flow probe was READY (1,000 observed aggregate trades, sequence-valid L2, CVD since state seed). USDⓈ-M exchangeInfo returned HTTP 451, so no Futures live universe scan completed.
+
+### C34 implementation
+- Added on-demand bounded LRU stream leases to the USDⓈ-M Order Flow manager so signal candidates from any active exchangeInfo symbol can request a stream; maximum five concurrent streams, lease-aware eviction, explicit capacity-busy result and bounded shutdown.
+- Added fail-closed Futures aggressor-delta + sequence-valid L2 evaluator. It validates 60-second observed aggTrade volume/ratio integrity, trade/depth freshness, book ordering, spread, top-20 quote depth and directional agreement. CVD/session completeness is explicitly unavailable.
+- Integrated the gate into the Futures signal path. Candle candidates are suppressed to WAIT when Order Flow is missing, stale, contradictory, too wide/illiquid or the MARKET execution cost gate fails.
+- MARKET entry now references current best ask/bid, rounds using the Futures PRICE_FILTER tick, checks MARKET order support and retains lot/notional metadata. Estimated taker fee/slippage are labelled placeholders; no quantity or order execution is enabled. LIMIT fills are not implemented.
+- Preserved WebSocket HTTP status codes so 403/418/429/451 are provider errors rather than WAIT.
+- Smoke diagnostics now print actual Futures Order Flow state and explicitly describe the on-demand aggTrade/L2 scope.
+- Added deterministic tests for aligned long/short flow, stale/weak/conflicting flow, spread/depth vetoes, MARKET metadata, dynamic LRU leases and HTTP 451 classification.
+- Added Futures capability matrix and updated Futures engine/roadmap documentation.
+
+### Files changed
+- `backend/app/binance_usdm_order_flow_manager.py`
+- `backend/app/binance_usdm_order_flow_stream.py`
+- `backend/app/binance_usdm_signal_engine.py`
+- `backend/app/binance_usdm_market_data.py`
+- `backend/smoke_signal_engine.py`
+- `backend/tests/test_binance_usdm_order_flow_manager.py`
+- `backend/tests/test_binance_usdm_order_flow_stream.py`
+- `backend/tests/test_binance_usdm_market_data.py`
+- `backend/tests/test_binance_usdm_signal_engine.py`
+- `backend/tests/test_smoke_signal_engine.py`
+- `docs/USDM-FUTURES-SIGNAL-ENGINE.md`
+- `docs/BINANCE-ORDER-FLOW-CAPABILITY-MATRIX.md`
+- `docs/ORDER-FLOW-ROADMAP.md`
+- `docs/ORDER_FLOW_PHASE4_USDM_FUTURES.md`
+
+### Validation / blockers
+- First PR Actions attempt on commit `b214c0173a1e04575906f5e3c315fd3ec47e424b` failed one stale output-string assertion in `test_usdm_http_451_during_candle_scan_stops_remaining_futures_pairs`; 706 other backend tests passed on each Python version, and the schema suite had the same single failure. The provider classification itself was correct; the diagnostic was broadened from candle-only wording to candle-or-Order-Flow wording. Follow-up commit `e593283aa04739402a576fb1f98fdc9cf4349dd2` restores the existing candle phrase while retaining Order Flow coverage. Capability-matrix aggTrade `m` semantics were also corrected.
+- Second code review found that an LRU eviction could remove a stopped stream before its asynchronous recorder task finished; a failed persistence callback could then lose its requeued raw events. The manager now awaits symbol persistence and drains the entire remaining queue before eviction; it refuses eviction and retains queued events if persistence still fails. Added 300-event backlog and forced database-failure/retry tests. Commits `d46a04c74d6f04edf95a5402187741cd6ad45ed9` and `d244931871d6970be6a79b4aedc56ccad4f43f64` contain the fix and tests.
+- Final inspected Actions runs after the persistence-drain follow-up: Backend CI [#46238346943](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46238346943) passed **709 tests on Python 3.12**; Backend/Web CI [#46238347004](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46238347004) passed **709 tests on Python 3.12 and 709 tests on Python 3.14**, plus `web-check`; schema validation also passed 709 tests. These checks are green for head `64677500e1a0d8dee7a0afff3d7e48a1f9d13334`.
+- The latest public USDⓈ-M runner access is blocked by HTTP 451. This prevents live Futures stream validation and does not count as a signal WAIT.
+- Current USDⓈ-M stream reports observed rolling delta, not CVD/full-session delta; OI is not integrated; forceOrder is sampled only; LIMIT fill modelling and COIN-M remain unsupported.
+- No profitability, win-rate improvement or production-readiness claim is made.
+
+### Exact next steps
+1. Reconfirm PR #325 head checks, latest-main base, mergeability and full diff; merge only if those remain green.
+2. Verify the merge commit on main and run post-merge checks.
+3. When a reachable USDⓈ-M public runner is available, validate dynamic symbol discovery, live on-demand stream readiness and error classification.
+4. Build Futures CVD/session-delta replay from raw archive with reconnect/gap/seed continuity tests; integrate OI/funding/liquidation context only after provenance and retention tests.
+5. Add a validated LIMIT fill/partial-fill model before any Futures LIMIT entry is allowed.

@@ -49,3 +49,60 @@ def test_usdm_manager_sync_persistence_uses_recorder_and_closes_session(monkeypa
         lambda active,events:{"stored":len(events),"duplicates":0})
     assert manager._persist([{"event_key":"1"}])["stored"]==1
     assert db.closed is True
+
+
+class ReadyStream:
+    def __init__(self, symbol):
+        self.symbol = symbol
+        self.capture_events = deque()
+        self.status = "STOPPED"
+
+    def snapshot(self):
+        return {
+            "market_type": "BINANCE_USDM_FUTURES",
+            "symbol": self.symbol,
+            "status": self.status,
+            "sequence_valid": self.status == "LIVE",
+            "depth_ready": self.status == "LIVE",
+            "trade_age_seconds": 1.0,
+            "depth_age_seconds": 0.5,
+            "trade_flow_60s": {
+                "trade_count": 10, "buy_volume": 6.0, "sell_volume": 4.0,
+                "total_volume": 10.0, "delta": 2.0,
+                "delta_ratio": 0.2,
+                "coverage": "OBSERVED_STREAM_WINDOW_NOT_PROVEN_COMPLETE",
+            },
+        }
+
+    async def run(self, _client, stop_event, on_update=None):
+        self.status = "LIVE"
+        if on_update:
+            await on_update(self.snapshot())
+        await stop_event.wait()
+        self.status = "STOPPED"
+        if on_update:
+            await on_update(self.snapshot())
+
+
+def test_usdm_manager_leases_any_symbol_through_bounded_lru_pool(monkeypatch):
+    async def run():
+        manager = BinanceUsdmOrderFlowManager(
+            symbols=["BTCUSDT", "ETHUSDT"],
+            max_streams=2,
+            stream_factory=ReadyStream,
+        )
+        monkeypatch.setattr(manager, "_persist", lambda _batch: {"stored": 0})
+        await manager.start()
+        assert set(manager.status()["active_symbols"]) == {"BTCUSDT", "ETHUSDT"}
+
+        result = await manager.get_signal_snapshot("SOLUSDT", wait_seconds=0.2)
+        assert result["signal_ready"] is True
+        assert result["symbol"] == "SOLUSDT"
+        assert result["manager"]["active_streams"] == 2
+        assert result["manager"]["max_streams"] == 2
+        assert result["manager"]["eviction_policy"] == "LEAST_RECENTLY_REQUESTED_UNLEASED"
+        assert "SOLUSDT" in manager.status()["active_symbols"]
+        assert "BTCUSDT" not in manager.status()["active_symbols"]
+        await manager.stop()
+
+    asyncio.run(run())

@@ -500,6 +500,7 @@ def replay_usdm_order_flow_events(
         "cvd_scope": trade_snapshot["cvd_scope"] if trade_snapshot else None,
         "cvd_status": (
             "INVALID_CONFLICTING_DUPLICATE" if conflicting_trade_duplicate
+            else "INVALID_OUT_OF_ORDER_TRADE_ID" if out_of_order_trade_id
             else trade_snapshot["cvd_status"] if trade_snapshot else "NOT_AVAILABLE_NO_TRADES"
         ),
         "cvd_seed_trade_id": trade_snapshot["cvd_seed_trade_id"] if trade_snapshot else None,

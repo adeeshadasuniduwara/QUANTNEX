@@ -1,0 +1,43 @@
+# Binance Order Flow Capability Matrix
+
+This matrix separates observed exchange data from derived metrics and from unsupported or incomplete features. It reflects the current QUANTNEX adapters, not a claim that every Binance market is continuously streamed.
+
+| Capability | Binance Spot | Binance USDⓈ-M Futures | Binance COIN-M Futures |
+|---|---|---|---|
+| Dynamic eligible-symbol discovery | Verified via Spot `exchangeInfo` | Adapter filters active `TRADING` `PERPETUAL` contracts via USDⓈ-M `exchangeInfo`; live runner currently HTTP 451 | Unsupported |
+| Closed OHLCV candles | Supported | Supported by separate Futures kline adapter | Unsupported |
+| Aggregate trades | Public aggTrade stream | Public aggTrade stream | Not implemented |
+| Aggressor-side delta | Buyer-is-maker semantics; observed trade stream | Buyer-is-maker semantics; observed rolling 60-second stream window | Not implemented |
+| Full quoted bid/ask executed volume | Not provided by aggTrade; do not infer from candles | Not provided by aggTrade; do not infer from candles | Not implemented |
+| L2 order book | REST snapshot + diff-depth stream with sequence validation | REST snapshot + diff-depth stream with snapshot bridge and continuous `pu` chain | Not implemented |
+| Top-of-book spread/depth/imbalance | Derived from sequence-valid quoted L2 | Derived from sequence-valid quoted L2; used by Futures MARKET gate | Not implemented |
+| CVD | Spot state-seeded CVD and replay checkpoints; completeness depends on capture continuity | Not available in current signal snapshot; no Futures CVD claim | Not implemented |
+| Session delta | UTC session only when full raw-event coverage is proven; otherwise unavailable/partial | Not available; rolling 60-second delta is not session delta | Not implemented |
+| Footprint buckets | Built from archived Spot raw events with explicit provenance | Futures raw event archive/footprint route exists; coverage is observed archive only and not a full-session guarantee | Not implemented |
+| Absorption/exhaustion | Derived proxies only when trade and L2 evidence are available; not independently predictive | Not integrated into Futures signal gate | Not implemented |
+| Mark/index/funding | Not applicable to Spot | Public mark-price stream provides current mark/index/funding context; context only | Not implemented |
+| Open interest | Not applicable | Separate public REST adapter exists; not yet integrated into Futures signal eligibility/scoring | Not implemented |
+| Liquidations | Not applicable | Public forceOrder sample; not total market liquidations | Not implemented |
+| Adaptive MARKET/LIMIT selection | Spot signal path has cost-aware MARKET/LIMIT selection and paper-only references | MARKET-only gate in current phase; no validated LIMIT fill/partial-fill model, so failure returns WAIT | Not implemented |
+| Concurrent stream coverage | Bounded on-demand Spot LRU manager | Bounded on-demand Futures LRU manager, max 5 active streams | Unsupported |
+
+## Provenance and safety rules
+
+1. Binance aggTrade `m=false` means the buyer was maker and the seller was aggressor; `m=true` means the buyer was maker and the seller was aggressor. The signal-side volume interpretation is therefore aggressive buy for `m=false` and aggressive sell for `m=true`.
+2. Aggressor-side delta is not consolidated venue-wide bid/ask volume. L2 quoted depth is a separate observation.
+3. OHLCV volume is never substituted for buyer/seller trade volume.
+4. A depth sequence gap invalidates the book until a new REST snapshot bridge and continuous sequence are established.
+5. Futures rolling 60-second delta is marked `OBSERVED_STREAM_WINDOW_NOT_PROVEN_COMPLETE`; it is not CVD or full UTC-session delta.
+6. Futures liquidation data is a sample of public forceOrder messages and must not be described as total market liquidation volume.
+7. Missing/stale/cross-market data, poor spread/depth, conflicting aggressor/L2 direction, invalid exchange filters or a provider restriction must not be converted into a directional signal.
+8. The USDⓈ-M live signal gate currently requires aligned aggressor delta and L2 imbalance, spread <= 10 bps, and at least 5,000 quote units on each side. These are inherited conservative execution guards, not a measured Futures profitability threshold.
+9. USDⓈ-M MARKET costs use a 10 bps/side taker-fee placeholder and 2.5 bps/side slippage placeholder plus observed spread. Replace these with the user's actual fee tier and calibrated slippage before any future execution consideration. No real order placement is enabled.
+10. USDⓈ-M CVD, full-session delta, integrated open interest, adaptive LIMIT fills and COIN-M remain explicit gaps.
+
+## Live verification status
+
+- Latest inspected scheduled run: 2026-11-28, run ID 46127980928.
+- Spot exchangeInfo returned 1,381 eligible pairs; the rotating candle smoke sample loaded 20/20 successfully and all 20 were WAIT (no qualifying candle-confluence candidate).
+- One independent Spot Order Flow probe for USDCUSDT reached READY with 1,000 observed aggregate trades and sequence-validated L2; CVD scope was since the state seed, not a full-session proof.
+- USDⓈ-M exchangeInfo returned HTTP 451 from the GitHub runner. No Futures live universe or live Futures signal scan was completed. This is a provider restriction, not WAIT or evidence of a functioning live Futures pipeline.
+- Deterministic tests are not a substitute for public-provider verification or chronological cost-adjusted OOS/paper evaluation.

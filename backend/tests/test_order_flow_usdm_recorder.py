@@ -21,11 +21,11 @@ def test_usdm_recorder_rejects_spot_and_unknown_event_namespaces():
     with pytest.raises(UsdmRawEventError,match="Only normalized"):
         _validate_event(_event(market_type="BINANCE_SPOT"))
     with pytest.raises(UsdmRawEventError,match="Unsupported"):
-        _validate_event(_event(event_type="depthSnapshot"))
+        _validate_event(_event(event_type="unknownDepth"))
 
 def test_usdm_recorder_rejects_invalid_sequence_and_session_identity():
     with pytest.raises(UsdmRawEventError,match="sequence range"):
-        _validate_event(_event(event_type="depthUpdate",event_key="200",
+        _validate_event(_event(event_type="depthUpdate",
             sequence_first=201,sequence_last=200,event_key="0123456789abcdef0123456789abcdef:200",payload={"U":201,"u":200,"pu":199,"E":1700000000000,"b":[],"a":[]}))
     with pytest.raises(UsdmRawEventError,match="source or stream session"):
         _validate_event(_event(stream_session_id="not-a-session"))

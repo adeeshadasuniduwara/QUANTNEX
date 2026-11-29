@@ -145,7 +145,12 @@ def test_smoke_run_scans_dynamic_usdm_perpetual_sample_separately(monkeypatch, c
             "confluence_score": 0,
             "message": "WAIT — no qualifying closed-candle setup.",
             "execution_enabled": False,
-            "order_flow_enabled": False,
+            "order_flow_enabled": True,
+            "order_flow": {
+                "status": "NOT_EVALUATED_NO_DIRECTIONAL_SETUP",
+                "accepted": None,
+                "cvd_status": "UNAVAILABLE_NOT_RETAINED_BY_CURRENT_USDM_STREAM",
+            },
         }
 
     monkeypatch.setattr(smoke, "get_binance_spot_symbols", fake_spot_universe)
@@ -170,7 +175,7 @@ def test_smoke_run_scans_dynamic_usdm_perpetual_sample_separately(monkeypatch, c
     assert "Eligible TRADING PERPETUAL contracts from exchangeInfo: 11" in output
     assert "Futures scope: closed 5m candles only" in output
     assert "[FUTURES WAIT]" in output
-    assert "Execution: DISABLED | Order Flow: NOT AVAILABLE" in output
+    assert "Execution: DISABLED | Order Flow: NOT_EVALUATED_NO_DIRECTIONAL_SETUP" in output
     assert "Neither sample means every eligible contract was scanned" in output
 
 

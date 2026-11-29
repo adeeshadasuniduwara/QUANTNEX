@@ -291,3 +291,36 @@ def test_futures_signal_error_preserves_provider_http_status(monkeypatch):
     with pytest.raises(engine.BinanceUsdMSignalError, match="451") as caught:
         asyncio.run(engine.analyze_usdm_futures_signal("BTCUSDT", "5m", 6))
     assert caught.value.status_code == 451
+
+
+def test_futures_order_flow_http_451_is_a_provider_error_not_wait(monkeypatch):
+    rows = candles()
+
+    async def fake_fetch(*_args):
+        return rows
+
+    monkeypatch.setattr(engine, "fetch_binance_usdm_candles", fake_fetch)
+    from app import quantnex_view_intelligence, binance_usdm_order_flow_manager
+
+    def fake_analyze(*_args):
+        return {"status": "SIGNAL", "signal": {
+            "symbol": "BTCUSDT", "side": "BUY", "entry": 100, "stop_loss": 99,
+            "tp1": 101, "tp2": 102, "tp3": 103, "risk_distance": 1,
+        }, "confluence_score": 8}
+
+    class RestrictedManager:
+        async def get_signal_snapshot(self, *_args, **_kwargs):
+            return {
+                "market_type": "BINANCE_USDM_FUTURES", "symbol": "BTCUSDT",
+                "status": "RECONNECTING", "signal_ready": False,
+                "sequence_valid": False, "depth_ready": False,
+                "last_error": "HTTP 451 restricted provider",
+                "last_error_status_code": 451,
+                "signal_not_ready_reason": "HTTP 451 restricted provider",
+            }
+
+    monkeypatch.setattr(quantnex_view_intelligence, "analyze_candles", fake_analyze)
+    monkeypatch.setattr(binance_usdm_order_flow_manager, "get_binance_usdm_order_flow_manager", lambda: RestrictedManager())
+    with pytest.raises(engine.BinanceUsdMSignalError, match="HTTP 451") as caught:
+        asyncio.run(engine.analyze_usdm_futures_signal("BTCUSDT", "15m", 6))
+    assert caught.value.status_code == 451

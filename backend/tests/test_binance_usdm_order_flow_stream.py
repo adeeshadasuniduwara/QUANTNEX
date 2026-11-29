@@ -105,3 +105,12 @@ def test_usdm_stream_subscribes_to_symbol_scoped_mark_and_force_order_channels()
     stream=BinanceUsdmOrderFlowStream("BTCUSDT")
     assert "btcusdt@markPrice@1s" in stream.stream_url
     assert "btcusdt@forceOrder" in stream.stream_url
+
+
+def test_usdm_stream_snapshot_preserves_provider_http_status():
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    stream.last_error = "HTTP 451 restricted provider"
+    stream.last_error_status_code = 451
+    snapshot = stream.snapshot()
+    assert snapshot["last_error_status_code"] == 451
+    assert snapshot["last_error"] == "HTTP 451 restricted provider"

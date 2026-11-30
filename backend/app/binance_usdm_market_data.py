@@ -195,6 +195,8 @@ async def fetch_binance_usdm_candles(symbol: str, interval: str, limit: int = 10
         raise BinanceUsdMDataError(
             f"Could not load {normalized} USDⓈ-M candles: {exc}",
             status_code=exc.status_code,
+            retry_after_seconds=exc.retry_after_seconds,
+            used_weight_1m=exc.used_weight_1m,
         ) from exc
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         raise BinanceUsdMDataError(f"Could not load {normalized} USDⓈ-M candles: {exc}") from exc

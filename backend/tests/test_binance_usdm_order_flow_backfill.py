@@ -211,3 +211,22 @@ def test_http_451_is_provider_blocked_not_a_market_wait():
 
     assert error.value.code == "PROVIDER_BLOCKED"
     assert error.value.status_code == 451
+
+
+def test_fetch_range_rejects_non_monotonic_exchange_timestamps():
+    client = FakeClient([
+        FakeResponse([
+            _row(900, stamp=BASE + 200),
+            _row(901, stamp=BASE + 100),
+        ]),
+    ])
+    collector = BinanceUsdmAggTradeBackfill(
+        client, "BTCUSDT", SESSION, page_size=2, max_trades=2, max_pages=1
+    )
+
+    with pytest.raises(UsdmAggTradeBackfillError) as error:
+        __import__("asyncio").run(
+            collector.fetch_range(900, 901, received_at_ms=BASE + 1000)
+        )
+
+    assert error.value.code == "NON_MONOTONIC_TRADE_TIME"

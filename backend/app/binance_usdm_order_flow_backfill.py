@@ -149,6 +149,7 @@ class BinanceUsdmAggTradeBackfill:
             raise UsdmAggTradeBackfillError("Binance returned more aggTrades than the requested ID range.", code="INVALID_RESPONSE")
         events: list[dict[str, Any]] = []
         expected = expected_start
+        previous_event_time_ms: int | None = None
         for row in rows:
             if not isinstance(row, dict):
                 raise UsdmAggTradeBackfillError("Binance aggTrade row must be an object.", code="INVALID_RESPONSE")
@@ -164,6 +165,12 @@ class BinanceUsdmAggTradeBackfill:
             event = normalize_usdm_agg_trade(
                 self.symbol, row, received_at_ms=received_at_ms
             )
+            if previous_event_time_ms is not None and event["event_time_ms"] < previous_event_time_ms:
+                raise UsdmAggTradeBackfillError(
+                    "aggTrade event timestamps move backwards within the requested ID range.",
+                    code="NON_MONOTONIC_TRADE_TIME",
+                )
+            previous_event_time_ms = event["event_time_ms"]
             if expected_session_date is not None:
                 event_date = datetime.fromtimestamp(
                     event["event_time_ms"] / 1000, timezone.utc
@@ -219,6 +226,11 @@ class BinanceUsdmAggTradeBackfill:
                 received_at_ms=received,
                 expected_session_date=session_date,
             )
+            if events and page and page[0]["event_time_ms"] < events[-1]["event_time_ms"]:
+                raise UsdmAggTradeBackfillError(
+                    "aggTrade event timestamps move backwards between REST pages.",
+                    code="NON_MONOTONIC_TRADE_TIME",
+                )
             events.extend(page)
             expected += len(page)
             if expected <= last and len(page) < limit:

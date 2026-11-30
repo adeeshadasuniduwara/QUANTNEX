@@ -267,11 +267,27 @@ class BinanceUsdmOrderFlowStream:
         if time.monotonic() < self._gap_retry_not_before:
             return False
         collector = BinanceUsdmAggTradeBackfill(client, self.symbol, self.session_id)
+        previous_session_date = self.cvd_state.session_date_utc
         try:
             backfill = await collector.fetch_range(
                 int(expected),
                 observed - 1,
             )
+            previous_trade_time = self.cvd_state.last_trade_time_ms
+            for event in backfill:
+                event_time = int(event["event_time_ms"])
+                if previous_trade_time is not None and event_time < previous_trade_time:
+                    raise UsdmAggTradeBackfillError(
+                        "REST gap backfill trade timestamps move backwards.",
+                        code="NON_MONOTONIC_TRADE_TIME",
+                    )
+                previous_trade_time = event_time
+            current_trade_time = int(current_event["event_time_ms"])
+            if previous_trade_time is not None and current_trade_time < previous_trade_time:
+                raise UsdmAggTradeBackfillError(
+                    "Observed successor trade timestamp precedes its REST backfill.",
+                    code="NON_MONOTONIC_TRADE_TIME",
+                )
             rows = [event["payload"] for event in backfill]
             rows.append(current_event["payload"])
             status = self.cvd_state.apply_backfill(rows)
@@ -295,6 +311,9 @@ class BinanceUsdmOrderFlowStream:
             self._queue(event)
             self._append_recent_trade(event)
         self._append_recent_trade(current_event)
+        if self.cvd_state.session_date_utc != previous_session_date:
+            self.session_anchor_attempted = False
+            self.session_anchor_status = "UTC_SESSION_ROLLOVER_REANCHOR_PENDING"
         self.trade_integrity_status = "CONTIGUOUS_AFTER_REST_BACKFILL"
         self.last_trade_backfill_error = None
         self._gap_retry_not_before = 0.0
@@ -339,17 +358,6 @@ class BinanceUsdmOrderFlowStream:
             "side": order["S"], "quantity": float(order["z"]), "price": float(order["ap"])})
         self.liquidation_count += 1
         self._queue(event)
-
-    def _apply_market_event(self, kind, data, received_ms):
-        if kind == "aggTrade":
-            self._apply_trade(data, received_ms)
-        elif kind == "depthUpdate":
-            normalized = normalize_usdm_depth_update(self.symbol, data, received_at_ms=received_ms)
-            self._apply_depth(normalized)
-        elif kind == "markPriceUpdate":
-            self._apply_mark_price(data, received_ms)
-        elif kind == "forceOrder":
-            self._apply_force_order(data, received_ms)
 
     async def _bootstrap(self, websocket, client, stop_event):
         queue = asyncio.Queue(maxsize=2048)

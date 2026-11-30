@@ -139,3 +139,46 @@ def test_usdm_stream_archives_rest_snapshot_before_depth_diffs_with_session_scop
     assert second["payload"]["lastUpdateId"] == 100
     assert second["event_key"] != prior_key
     assert second["event_key"] == f"{stream.session_id}:100"
+
+
+def test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix():
+    import asyncio
+    from datetime import datetime, timezone
+
+    base = int(datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    stamp = base + 2_000
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    stream._apply_trade(
+        {"a": 501, "p": "101", "q": "1", "T": stamp, "m": True},
+        stamp + 1,
+    )
+    stream.sequence_valid = True
+
+    class Response:
+        status_code = 200
+        headers = {}
+        def __init__(self, payload):
+            self.payload = payload
+        def json(self):
+            return self.payload
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        async def get(self, url, params=None):
+            if "startTime" in (params or {}):
+                assert params == {"symbol": "BTCUSDT", "startTime": base, "limit": 1}
+                return Response([{"a": 500, "p": "100", "q": "2", "T": base + 1_000, "m": False}])
+            assert params == {"symbol": "BTCUSDT", "fromId": 500, "limit": 2}
+            return Response([
+                {"a": 500, "p": "100", "q": "2", "T": base + 1_000, "m": False},
+                {"a": 501, "p": "101", "q": "1", "T": stamp, "m": True},
+            ])
+
+    asyncio.run(stream._attempt_utc_session_anchor(Client()))
+    snapshot = stream.snapshot()
+    assert snapshot["session_anchor_status"] == "COMPLETE_UTC_SESSION_PREFIX"
+    assert snapshot["cvd"]["cvd_value"] == pytest.approx(1.0)
+    assert snapshot["cvd"]["cvd_scope"] == "SINCE_UTC_SESSION_START"
+    assert snapshot["trade_flow_60s"]["session_delta"] == pytest.approx(1.0)
+    assert snapshot["trade_flow_60s"]["session_delta_coverage_complete"] is True

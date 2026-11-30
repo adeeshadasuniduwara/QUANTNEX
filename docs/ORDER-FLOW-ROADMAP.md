@@ -1010,3 +1010,16 @@ The USDⓈ-M stream built a valid in-memory L2 book from a REST snapshot and Fut
 3. Merge only after all required checks pass and mergeability/base are verified; then verify main and post-merge CI.
 4. Add a bounded Futures REST aggTrade gap-backfill collector with rate-limit and UTC-anchor coverage tests; retain explicit provenance and fail closed on incomplete backfill.
 5. Run real retained Futures archive replay and matched chronological, cost-adjusted ablations only after a reachable public provider run and sufficient raw-event coverage.
+
+
+## C37 — Bounded USDⓈ-M aggTrade backfill and live CVD continuity (2026-11-30, PR/CI validation pending)
+
+- Add a public-only `/fapi/v1/aggTrades` collector using inclusive `fromId` pages, exact ID continuity, a maximum of 5,000 rows/five pages and a shared one-request-per-second throttle. No API key is required.
+- Probe the first aggregate trade at or after UTC midnight using `startTime` only. Do not combine `startTime` with `fromId`; the official endpoint documents those as separate query modes and a maximum page size of 1,000. [Binance USDⓈ-M Compressed/Aggregate Trades List](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Compressed-Aggregate-Trades-List)
+- Treat the first trade ID as an anchor only. A full UTC session prefix is accepted only when every aggregate ID from the anchor through the current stream head fits the explicit 1,000-trade bootstrap cap and every trade timestamp belongs to the requested UTC date. Otherwise session delta stays unavailable; no partial prefix is presented as complete.
+- On a live trade-ID gap, request the missing inclusive IDs only, normalize with buyer-is-maker semantics and `REST_GAP_BACKFILL` provenance, then apply the backfill plus the observed successor to the CVD state. The existing replay can consume the persisted rows.
+- Preserve HTTP 418/429/403/451 and retry/used-weight diagnostics. Do not retry immediately or rotate hosts after a rate-limit/provider block.
+- Mark the live rolling 60-second trade window `INCOMPLETE_TRADE_ID_GAP` or `OUT_OF_ORDER_TRADE_ID` until the sequence is repaired. The Futures signal gate's exact coverage contract therefore rejects incomplete trade flow.
+- This does not change Futures score calibration, entry choice, fees, order placement or live signal threshold. CVD/session values are provenance/continuity diagnostics, not independently predictive votes.
+- Limits: 48-hour conservative session-anchor age, 1,000-trade session bootstrap cap, 5,000-trade gap recovery cap, bounded page count and a shared 1-second REST request interval. A provider block or oversized gap remains a hard incomplete state.
+- Live USDⓈ-M remains unverified on the GitHub runner because the latest scheduled run returned HTTP 451 at exchangeInfo. COIN-M remains unsupported. No OOS profitability claim is made.

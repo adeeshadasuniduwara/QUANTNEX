@@ -11,8 +11,8 @@ This matrix separates observed exchange data from derived metrics and from unsup
 | Full quoted bid/ask executed volume | Not provided by aggTrade; do not infer from candles | Not provided by aggTrade; do not infer from candles | Not implemented |
 | L2 order book | REST snapshot + diff-depth stream with sequence validation | REST snapshot + diff-depth stream with snapshot bridge and continuous `pu` chain; REST bootstrap snapshots and session-scoped diffs are archived for causal replay | Not implemented |
 | Top-of-book spread/depth/imbalance | Derived from sequence-valid quoted L2 | Derived from sequence-valid quoted L2; used by Futures MARKET gate | Not implemented |
-| CVD | Spot state-seeded CVD and replay checkpoints; completeness depends on capture continuity | Offline receive-time replay computes CVD since a contiguous seed; UTC session delta requires an explicit first-trade anchor. Not integrated into live Futures eligibility | Not implemented |
-| Session delta | UTC session only when full raw-event coverage is proven; otherwise unavailable/partial | Offline replay only with explicit UTC date + first trade ID and contiguous coverage; not exposed in the live signal snapshot | Not implemented |
+| CVD | Spot state-seeded CVD and replay checkpoints; completeness depends on capture continuity | Live stream tracks CVD since a contiguous seed; bounded REST ID-gap recovery (≤5,000 IDs) restores continuity only after exact contiguous backfill. UTC-session prefix is live-complete only when the midnight anchor through stream head fits the 1,000-trade bootstrap cap; otherwise session delta remains unavailable. Not a scoring vote | Not implemented |
+| Session delta | UTC session only when full raw-event coverage is proven; otherwise unavailable/partial | Live snapshot exposes UTC session delta only after first-trade-at/after-midnight anchor plus complete contiguous prefix (≤1,000 trades); otherwise unavailable. Replay still requires explicit anchor and complete archive coverage | Not implemented |
 | Footprint buckets | Built from archived Spot raw events with explicit provenance | Futures raw event archive/footprint route exists; coverage is observed archive only and not a full-session guarantee | Not implemented |
 | Absorption/exhaustion | Derived proxies only when trade and L2 evidence are available; not independently predictive | Not integrated into Futures signal gate | Not implemented |
 | Mark/index/funding | Not applicable to Spot | Public mark-price stream provides current mark/index/funding context; context only | Not implemented |
@@ -42,3 +42,12 @@ This matrix separates observed exchange data from derived metrics and from unsup
 - USDⓈ-M exchangeInfo returned HTTP 451 from the GitHub runner. No Futures live universe or live Futures signal scan was completed. This is a provider restriction, not WAIT or evidence of a functioning live Futures pipeline.
 - Binance connector read-only spot check on 2026-11-29 returned 1,000 BTCUSDT aggTrades, a 20-level REST book, fresh mark/index/funding and OI responses. The 1,000-trade sample (07:34:38–07:37:03 UTC) had 61.532 BTC aggressive-buy volume and 45.243 BTC aggressive-sell volume (delta +16.289 BTC, ratio +0.1526); this is a bounded sample, not complete CVD/session delta. Its exchangeInfo payload had `serverTime=2026-11-28T07:48:36Z` (~23.8 hours old), so no current universe count is inferred from that cached metadata. Connector access does not verify QUANTNEX's GitHub-runner runtime.
 - Deterministic tests are not a substitute for public-provider verification or chronological cost-adjusted OOS/paper evaluation.
+
+
+## C37 live Futures continuity boundary
+
+The USDⓈ-M stream now maintains a separate aggTrade CVD state. A gap triggers a bounded inclusive `fromId` recovery request; missing rows plus the observed successor are applied in exchange-ID order. A 418/429/403/451 response, oversized range, incomplete page or invalid sequence leaves CVD incomplete. The live signal gate rejects the trade-flow snapshot while that gap or an out-of-order ID remains unresolved.
+
+The stream probes the first aggTrade at/after UTC midnight using `startTime` only. The probe is not itself session coverage. Session delta becomes available only if the entire anchor-to-current prefix is retrieved (maximum 1,000 IDs) and every row is contiguous and belongs to the same UTC date. Otherwise the stream reports the anchor status and keeps session delta null. These continuity values are diagnostics, not an added predictive score.
+
+The GitHub Actions runner still returns HTTP 451 for USDⓈ-M exchangeInfo, so live Futures behaviour remains unverified there. Deterministic tests do not replace a reachable public-provider run or cost-adjusted out-of-sample evidence.

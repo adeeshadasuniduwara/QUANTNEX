@@ -15,6 +15,11 @@ from .binance_usdm_order_flow import (
     MARKET_TYPE, FuturesOrderFlowError, normalize_usdm_agg_trade,
     normalize_usdm_depth_update, normalize_usdm_depth_snapshot, normalize_usdm_mark_price, normalize_usdm_force_order,
 )
+from .binance_order_flow_state import AggTradeCvdState
+from .binance_usdm_order_flow_backfill import (
+    BinanceUsdmAggTradeBackfill,
+    UsdmAggTradeBackfillError,
+)
 
 WS_BASE = "wss://fstream.binance.com/stream"
 REST_DEPTH = "https://fapi.binance.com/fapi/v1/depth"
@@ -57,6 +62,14 @@ class BinanceUsdmOrderFlowStream:
         self.last_mark_price = None
         self.last_mark_price_at = None
         self.recent_liquidations: deque[dict[str, Any]] = deque(maxlen=5000)
+        self.cvd_state = AggTradeCvdState(self.symbol)
+        self.trade_integrity_status = "UNSEEDED"
+        self.session_anchor_attempted = False
+        self.session_anchor_status = "NOT_ATTEMPTED"
+        self.session_start_trade_id = None
+        self.session_date_utc = None
+        self.last_trade_backfill_error = None
+        self._gap_retry_not_before = 0.0
         self.liquidation_count = 0
         self.stream_url = f"{WS_BASE}?streams={self.symbol.lower()}@aggTrade/{self.symbol.lower()}@depth@100ms/{self.symbol.lower()}@markPrice@1s/{self.symbol.lower()}@forceOrder"
 
@@ -146,20 +159,167 @@ class BinanceUsdmOrderFlowStream:
         self._queue(queued)
         return True
 
+    def _append_recent_trade(self, event):
+        payload = event["payload"]
+        self.recent_trades.append({
+            "agg_trade_id": int(payload["a"]),
+            "event_time_ms": int(event["event_time_ms"]),
+            "quantity": float(payload["q"]),
+            "buyer_is_maker": bool(payload["m"]),
+        })
+
     def _apply_trade(self, data, received_ms):
         event = normalize_usdm_agg_trade(self.symbol, data, received_at_ms=received_ms)
-        event.update({"source":"WEBSOCKET", "stream_session_id":self.session_id})
-        self.last_trade = {"price":event["payload"]["p"],"quantity":event["payload"]["q"],
-                           "buyer_is_maker":event["payload"]["m"],"event_time_ms":event["event_time_ms"]}
+        event.update({"source": "WEBSOCKET", "stream_session_id": self.session_id})
+        payload = event["payload"]
+        previous_session_date = self.cvd_state.session_date_utc
+        if self.cvd_state.seed_trade_id is None:
+            self.cvd_state.begin_stream_seed(int(payload["a"]), int(payload["T"]))
+        state_status = self.cvd_state.ingest(payload)
+        if previous_session_date is not None and self.cvd_state.session_date_utc != previous_session_date:
+            self.session_anchor_attempted = False
+            self.session_anchor_status = "UTC_SESSION_ROLLOVER_REANCHOR_PENDING"
+        if state_status == "APPLIED":
+            self._append_recent_trade(event)
+            self.trade_integrity_status = "CONTIGUOUS"
+        elif state_status in {"GAP_DETECTED", "GAP_PENDING"}:
+            self.trade_integrity_status = "ID_GAP_PENDING"
+        elif state_status == "OUT_OF_ORDER":
+            self.trade_integrity_status = "OUT_OF_ORDER_TRADE_ID"
+        elif state_status == "DUPLICATE":
+            self.trade_integrity_status = "DUPLICATE_IGNORED"
+        self.last_trade = {
+            "price": payload["p"],
+            "quantity": payload["q"],
+            "buyer_is_maker": payload["m"],
+            "event_time_ms": event["event_time_ms"],
+        }
         self.last_trade_at = datetime.fromtimestamp(event["event_time_ms"] / 1000, tz=timezone.utc)
         self.last_message_at = datetime.now(timezone.utc)
-        self.recent_trades.append({
-            "event_time_ms": event["event_time_ms"],
-            "quantity": float(event["payload"]["q"]),
-            "buyer_is_maker": event["payload"]["m"],
-        })
         self.trade_count += 1
         self._queue(event)
+        return event, state_status
+
+    async def _attempt_utc_session_anchor(self, client):
+        if self.session_anchor_attempted or self.cvd_state.last_agg_trade_id is None:
+            return
+        if self.cvd_state.gap_detected or self.cvd_state.out_of_order_count:
+            self.session_anchor_status = "DEFERRED_TRADE_INTEGRITY_INCOMPLETE"
+            return
+        self.session_anchor_attempted = True
+        last_trade_id = int(self.cvd_state.last_agg_trade_id)
+        last_trade_time_ms = self.cvd_state.last_trade_time_ms
+        if last_trade_time_ms is None:
+            self.session_anchor_status = "NO_TRADE_TIME"
+            return
+        session_date = datetime.fromtimestamp(last_trade_time_ms / 1000, timezone.utc).date()
+        collector = BinanceUsdmAggTradeBackfill(client, self.symbol, self.session_id)
+        try:
+            result = await collector.fetch_session_prefix(
+                session_date,
+                last_trade_id,
+                max_session_trades=1000,
+            )
+        except UsdmAggTradeBackfillError as exc:
+            self.session_anchor_status = exc.code
+            self.last_trade_backfill_error = {
+                "code": exc.code,
+                "status_code": exc.status_code,
+                "retry_after_seconds": exc.retry_after_seconds,
+                "used_weight_1m": exc.used_weight_1m,
+            }
+            return
+        anchor = result.get("anchor")
+        if isinstance(anchor, dict):
+            self.session_start_trade_id = anchor.get("session_start_trade_id")
+            self.session_date_utc = anchor.get("session_date_utc")
+        if result.get("complete") is not True:
+            self.session_anchor_status = str(result.get("reason") or "SESSION_ANCHOR_INCOMPLETE")
+            return
+        rebuilt = AggTradeCvdState(self.symbol)
+        rebuilt.begin_utc_session(
+            int(anchor["session_start_trade_id"]),
+            session_date,
+        )
+        for event in result["events"]:
+            state_status = rebuilt.ingest(event["payload"])
+            if state_status != "APPLIED":
+                self.session_anchor_status = "SESSION_REPLAY_NOT_CONTIGUOUS"
+                return
+        if rebuilt.last_agg_trade_id != last_trade_id or not rebuilt.session_coverage_complete:
+            self.session_anchor_status = "SESSION_REPLAY_DID_NOT_REACH_STREAM_HEAD"
+            return
+        self.cvd_state = rebuilt
+        for event in result["events"]:
+            self._queue(event)
+        self.session_anchor_status = "COMPLETE_UTC_SESSION_PREFIX"
+        self.trade_integrity_status = "CONTIGUOUS_UTC_SESSION_BACKFILL"
+        self.last_trade_backfill_error = None
+
+    async def _recover_trade_gap(self, client, current_event):
+        if not self.cvd_state.gap_detected:
+            return False
+        expected = self.cvd_state.gap_expected_id
+        observed = int(current_event["payload"]["a"])
+        if expected is None or observed <= expected:
+            self.trade_integrity_status = "ID_GAP_INVALID_RANGE"
+            return False
+        if time.monotonic() < self._gap_retry_not_before:
+            return False
+        collector = BinanceUsdmAggTradeBackfill(client, self.symbol, self.session_id)
+        try:
+            backfill = await collector.fetch_range(
+                int(expected),
+                observed - 1,
+            )
+            rows = [event["payload"] for event in backfill]
+            rows.append(current_event["payload"])
+            status = self.cvd_state.apply_backfill(rows)
+        except UsdmAggTradeBackfillError as exc:
+            self.trade_integrity_status = exc.code
+            self.last_trade_backfill_error = {
+                "code": exc.code,
+                "status_code": exc.status_code,
+                "retry_after_seconds": exc.retry_after_seconds,
+                "used_weight_1m": exc.used_weight_1m,
+            }
+            delay = exc.retry_after_seconds
+            if delay is None:
+                delay = 60.0 if exc.status_code in {418, 429, 403, 451} else 5.0
+            self._gap_retry_not_before = time.monotonic() + min(max(float(delay), 1.0), 300.0)
+            return False
+        if status != "RECOVERED":
+            self.trade_integrity_status = status
+            return False
+        for event in backfill:
+            self._queue(event)
+            self._append_recent_trade(event)
+        self._append_recent_trade(current_event)
+        self.trade_integrity_status = "CONTIGUOUS_AFTER_REST_BACKFILL"
+        self.last_trade_backfill_error = None
+        self._gap_retry_not_before = 0.0
+        return True
+
+    async def _apply_market_event(self, kind, data, received_ms, client=None):
+        if kind == "aggTrade":
+            event, state_status = self._apply_trade(data, received_ms)
+            if state_status in {"GAP_DETECTED", "GAP_PENDING"} and client is not None:
+                await self._recover_trade_gap(client, event)
+            if (
+                self.sequence_valid
+                and client is not None
+                and not self.session_anchor_attempted
+                and not self.cvd_state.gap_detected
+                and not self.cvd_state.out_of_order_count
+            ):
+                await self._attempt_utc_session_anchor(client)
+        elif kind == "depthUpdate":
+            normalized = normalize_usdm_depth_update(self.symbol, data, received_at_ms=received_ms)
+            self._apply_depth(normalized)
+        elif kind == "markPriceUpdate":
+            self._apply_mark_price(data, received_ms)
+        elif kind == "forceOrder":
+            self._apply_force_order(data, received_ms)
 
     def _apply_mark_price(self, data, received_ms):
         event = normalize_usdm_mark_price(self.symbol, data, received_at_ms=received_ms)
@@ -212,7 +372,7 @@ class BinanceUsdmOrderFlowStream:
                     normalized = normalize_usdm_depth_update(self.symbol,data,received_at_ms=received_ms)
                     self._apply_depth(normalized)
                 else:
-                    self._apply_market_event(kind, data, received_ms)
+                    await self._apply_market_event(kind, data, received_ms, client)
             if not self.sequence_valid:
                 raise UsdmStreamError("Futures snapshot bridge was not validated.")
             return receiver, queue
@@ -237,6 +397,18 @@ class BinanceUsdmOrderFlowStream:
         delta = buy_volume - sell_volume
         bids = sorted(self.bids.items(), reverse=True)[:20]
         asks = sorted(self.asks.items())[:20]
+        cvd = self.cvd_state.snapshot()
+        trade_window_coverage = (
+            "INCOMPLETE_TRADE_ID_GAP" if cvd["gap_detected"]
+            else "OUT_OF_ORDER_TRADE_ID" if self.cvd_state.out_of_order_count
+            else "OBSERVED_STREAM_WINDOW_NOT_PROVEN_COMPLETE"
+        )
+        cvd_scope = (
+            "SINCE_UTC_SESSION_START"
+            if cvd["session_delta_coverage_complete"]
+            and self.session_anchor_status == "COMPLETE_UTC_SESSION_PREFIX"
+            else cvd["cvd_scope"]
+        )
         return {"market_type":MARKET_TYPE,"symbol":self.symbol,"status":self.status,
             "sequence_valid":bool(valid),"depth_ready":bool(valid and bids and asks),
             "snapshot_update_id":getattr(self,"snapshot_update_id",None),"last_update_id":self.last_update_id,
@@ -254,7 +426,18 @@ class BinanceUsdmOrderFlowStream:
                 "trade_count":len(recent),"buy_volume":buy_volume,"sell_volume":sell_volume,
                 "total_volume":total_volume,"delta":delta,
                 "delta_ratio":delta/total_volume if total_volume>0 else None,
-                "coverage":"OBSERVED_STREAM_WINDOW_NOT_PROVEN_COMPLETE"},
+                "coverage":trade_window_coverage,
+                "cvd_value":cvd["cvd_value"],"cvd_status":cvd["cvd_status"],
+                "cvd_scope":cvd_scope,"session_delta":cvd["session_delta"],
+                "session_delta_coverage_complete":cvd["session_delta_coverage_complete"],
+                "session_timezone":"UTC","session_date_utc":cvd["session_date_utc"],
+                "session_start_trade_id":cvd["session_start_trade_id"]},
+            "trade_integrity_status":self.trade_integrity_status,
+            "cvd":{**cvd,"cvd_scope":cvd_scope},
+            "session_anchor_status":self.session_anchor_status,
+            "session_start_trade_id":self.session_start_trade_id,
+            "session_date_utc":self.session_date_utc,
+            "last_trade_backfill_error":self.last_trade_backfill_error,
             "trade_age_seconds":round(trade_age,3) if trade_age is not None else None,
             "depth_age_seconds":round(depth_age,3) if depth_age is not None else None,
             "bids":[{"price":str(p),"quantity":str(q)} for p,q in bids],
@@ -288,7 +471,7 @@ class BinanceUsdmOrderFlowStream:
                             if on_update: await on_update(self.snapshot())
                             continue
                         self.last_message_at = datetime.now(timezone.utc)
-                        self._apply_market_event(kind, data, received_ms)
+                        await self._apply_market_event(kind, data, received_ms, client)
                         if on_update: await on_update(self.snapshot())
                     receiver.cancel()
                     await asyncio.gather(receiver,return_exceptions=True)

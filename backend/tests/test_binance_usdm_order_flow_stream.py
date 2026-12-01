@@ -314,3 +314,105 @@ def test_usdm_stream_clears_previous_session_anchor_metadata_on_utc_rollover():
     assert snapshot["session_date_utc"] == "2026-12-01"
     assert snapshot["cvd"]["session_delta"] is None
     assert snapshot["cvd"]["session_delta_coverage_complete"] is False
+
+
+def test_usdm_live_stream_cvd_matches_causal_replay_after_session_anchor_and_gap_backfill(monkeypatch):
+    import asyncio
+    from datetime import date, datetime, timezone
+
+    from app import binance_usdm_order_flow_backfill as backfill_module
+    from app.binance_usdm_order_flow_replay import replay_usdm_order_flow_events
+
+    session_date = date(2026, 12, 1)
+    base_ms = int(datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    receive_ms = base_ms + 6_000
+    monkeypatch.setattr(backfill_module.time, "time", lambda: receive_ms / 1000)
+    monkeypatch.setattr(backfill_module, "MIN_REQUEST_INTERVAL_SECONDS", 0.0)
+
+    rows = {
+        100: {"a": 100, "p": "100", "q": "2", "T": base_ms + 100, "m": False},
+        101: {"a": 101, "p": "101", "q": "1", "T": base_ms + 200, "m": True},
+        102: {"a": 102, "p": "99", "q": "3", "T": base_ms + 4_000, "m": True},
+        103: {"a": 103, "p": "102", "q": "4", "T": base_ms + 5_000, "m": False},
+    }
+
+    class Response:
+        status_code = 200
+        headers = {}
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        async def get(self, _url, params=None):
+            params = dict(params or {})
+            self.calls.append(params)
+            if "startTime" in params:
+                assert params == {
+                    "symbol": "BTCUSDT",
+                    "startTime": base_ms,
+                    "limit": 1,
+                }
+                return Response([rows[100]])
+            if params.get("fromId") == 100:
+                assert params == {"symbol": "BTCUSDT", "fromId": 100, "limit": 2}
+                return Response([rows[100], rows[101]])
+            if params.get("fromId") == 102:
+                assert params == {"symbol": "BTCUSDT", "fromId": 102, "limit": 1}
+                return Response([rows[102]])
+            raise AssertionError(f"Unexpected aggTrade request: {params}")
+
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    stream.sequence_valid = True
+    client = Client()
+
+    async def run_stream():
+        # The first observed event is later than the UTC session anchor.
+        await stream._apply_market_event(
+            "aggTrade", rows[101], base_ms + 300, client
+        )
+        # Skip ID 102 on the live stream; the bounded REST collector recovers it.
+        await stream._apply_market_event(
+            "aggTrade", rows[103], receive_ms, client
+        )
+
+    asyncio.run(run_stream())
+
+    assert stream.session_anchor_status == "COMPLETE_UTC_SESSION_PREFIX"
+    assert stream.session_start_trade_id == 100
+    assert stream.trade_integrity_status == "CONTIGUOUS_AFTER_REST_BACKFILL"
+    assert client.calls == [
+        {"symbol": "BTCUSDT", "startTime": base_ms, "limit": 1},
+        {"symbol": "BTCUSDT", "fromId": 100, "limit": 2},
+        {"symbol": "BTCUSDT", "fromId": 102, "limit": 1},
+    ]
+
+    live = stream.cvd_state.snapshot()
+    replay = replay_usdm_order_flow_events(
+        "BTCUSDT",
+        list(stream.capture_events),
+        session_start_trade_id=100,
+        session_date_utc=session_date,
+    )
+
+    # +2 aggressive buy -1 aggressive sell -3 aggressive sell +4 aggressive buy.
+    assert live["cvd_value"] == pytest.approx(2.0)
+    assert live["session_delta"] == pytest.approx(2.0)
+    assert live["session_delta_coverage_complete"] is True
+    assert replay["cvd_value"] == pytest.approx(live["cvd_value"])
+    assert replay["session_delta"] == pytest.approx(live["session_delta"])
+    assert replay["session_delta_coverage_complete"] is True
+    assert replay["last_agg_trade_id"] == live["last_agg_trade_id"] == 103
+    assert replay["observed_quote_delta"] == pytest.approx(210.0)
+    assert replay["duplicate_trade_count"] == 1
+    assert replay["backfill_recoveries"] == 2
+    assert replay["data_provenance"]["ohlcv_volume_used_for_delta"] is False

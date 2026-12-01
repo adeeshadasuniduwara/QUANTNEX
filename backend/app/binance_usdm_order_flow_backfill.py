@@ -341,11 +341,25 @@ class BinanceUsdmAggTradeBackfill:
                 "anchor": anchor,
                 "events": [],
             }
-        events = await self.fetch_range(
-            first, last,
-            received_at_ms=received_at_ms,
-            expected_session_date=session_date,
-        )
+        try:
+            events = await self.fetch_range(
+                first, last,
+                received_at_ms=received_at_ms,
+                expected_session_date=session_date,
+            )
+        except UsdmAggTradeBackfillError as exc:
+            return {
+                "complete": False,
+                "reason": exc.code,
+                "anchor": anchor,
+                "events": [],
+                "error": {
+                    "code": exc.code,
+                    "status_code": exc.status_code,
+                    "retry_after_seconds": exc.retry_after_seconds,
+                    "used_weight_1m": exc.used_weight_1m,
+                },
+            }
         return {
             "complete": True,
             "reason": "COMPLETE_UTC_SESSION_PREFIX",

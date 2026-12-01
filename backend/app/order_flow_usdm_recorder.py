@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from sqlalchemy.exc import IntegrityError
 from .models import OrderFlowMarketEvent
 
@@ -21,7 +21,7 @@ def _validate_event(event):
     if not re.fullmatch(r"[A-Z0-9]{5,25}", symbol):
         raise UsdmRawEventError("Invalid USDⓈ-M Futures symbol.")
     kind = event.get("event_type")
-    if kind not in {"aggTrade", "depthSnapshot", "depthUpdate", "markPriceUpdate", "forceOrder"}:
+    if kind not in {"aggTrade", "sessionAnchor", "depthSnapshot", "depthUpdate", "markPriceUpdate", "forceOrder"}:
         raise UsdmRawEventError("Unsupported USDⓈ-M Futures event type.")
     key = str(event.get("event_key") or "")
     payload = event.get("payload")
@@ -32,7 +32,7 @@ def _validate_event(event):
         raise UsdmRawEventError("Futures event timestamps must be positive integer milliseconds.")
     source = str(event.get("source") or "WEBSOCKET")
     session = str(event.get("stream_session_id") or "")
-    if source not in {"WEBSOCKET", "REST_SNAPSHOT", "REST_GAP_BACKFILL"} or not re.fullmatch(r"[a-f0-9]{32}", session):
+    if source not in {"WEBSOCKET", "REST_SNAPSHOT", "REST_GAP_BACKFILL", "REST_SESSION_ANCHOR"} or not re.fullmatch(r"[a-f0-9]{32}", session):
         raise UsdmRawEventError("Invalid Futures event source or stream session.")
     first, last = event.get("sequence_first"), event.get("sequence_last")
     if kind == "aggTrade":
@@ -50,6 +50,38 @@ def _validate_event(event):
                 or not math.isfinite(price) or not math.isfinite(quantity)
                 or price <= 0 or quantity <= 0):
             raise UsdmRawEventError("Futures aggregate trade identity, time, price, quantity or side is invalid.")
+    if kind == "sessionAnchor":
+        if source != "REST_SESSION_ANCHOR":
+            raise UsdmRawEventError("UTC session anchors require explicit REST session-anchor provenance.")
+        try:
+            anchor_symbol = str(payload["symbol"]).upper()
+            anchor_market = str(payload["market_type"])
+            session_date = date.fromisoformat(str(payload["session_date_utc"]))
+            session_start_ms = int(payload["session_start_ms"])
+            first_trade_id = int(payload["session_start_trade_id"])
+            first_trade_ms = int(payload["first_trade_time_ms"])
+            coverage = str(payload["coverage"])
+            session_timezone = str(payload["session_timezone"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise UsdmRawEventError("UTC session anchor metadata is malformed.") from None
+        expected_start_ms = int(datetime.combine(
+            session_date, datetime.min.time(), tzinfo=timezone.utc
+        ).timestamp() * 1000)
+        if (
+            anchor_symbol != symbol
+            or anchor_market != MARKET_TYPE
+            or session_timezone != "UTC"
+            or coverage != "ANCHOR_ONLY_NOT_FULL_SESSION"
+            or session_start_ms != expected_start_ms
+            or first_trade_id < 0
+            or first_trade_ms != event_ms
+            or datetime.fromtimestamp(event_ms / 1000, timezone.utc).date() != session_date
+            or event_ms > received_ms + 2_000
+            or isinstance(first, bool) or not isinstance(first, int) or first != first_trade_id
+            or isinstance(last, bool) or not isinstance(last, int) or last != first_trade_id
+            or key != f"{session}:{session_date.isoformat()}"
+        ):
+            raise UsdmRawEventError("UTC session anchor identity, date, sequence or provenance is invalid.")
     if kind == "depthSnapshot":
         if source != "REST_SNAPSHOT" or event_ms != received_ms:
             raise UsdmRawEventError("Futures depth snapshots require REST receive-time provenance.")

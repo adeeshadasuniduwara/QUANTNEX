@@ -1960,7 +1960,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 ### Validation / limitations
 - No local pytest run is claimed because this runtime cannot clone the repository into a local test runner. GitHub Actions on the PR is the executable validation source.
-- CI is pending at branch creation. Do not merge until the final PR head passes Backend CI and Backend/Web CI on Python 3.12/3.14, compile/schema/Web checks, and the complete diff is reviewed.
+- CI was pending at branch creation; final-head Backend CI and Backend/Web CI, full diff review, mergeability, merge and post-merge checks are recorded below.
 - A deterministic parity fixture does not replace a real retained Futures archive or a reachable public USDⓈ-M provider. HTTP 451, no COIN-M adapter, MARKET-only Futures entry, and lack of cost-adjusted OOS/paper evidence remain blockers/limitations.
 - No live signal, performance uplift, win-rate improvement or profitability claim is made.
 

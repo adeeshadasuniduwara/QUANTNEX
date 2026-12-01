@@ -1982,10 +1982,10 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 ### C38 merge and post-merge verification — 2026-12-01
 
-- PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) was squash-merged as \`bf58163dc2611ae25b296fc235b6b34e859b4891\` at 2026-12-01 07:15:27 UTC. Main was verified at this exact commit; it is one commit ahead of the C37 base and has no divergence.
-- Final PR head: \`4ae849ea06f6f4af6b2793cf484f8a0b6b480b30\`. Backend CI [#46596619798](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619798) and Backend/Web CI [#46596619827](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619827) passed. The matrix included Python 3.12, Python 3.14 and web-check.
+- PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) was squash-merged as `bf58163dc2611ae25b296fc235b6b34e859b4891` at 2026-12-01 07:15:27 UTC. Main was verified at this exact commit; it is one commit ahead of the C37 base and has no divergence.
+- Final PR head: `4ae849ea06f6f4af6b2793cf484f8a0b6b480b30`. Backend CI [#46596619798](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619798) and Backend/Web CI [#46596619827](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619827) passed. The matrix included Python 3.12, Python 3.14 and web-check.
 - Post-merge Backend CI [#46596886289](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886289), Backend/Web CI [#46596886297](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886297), and Telegram Update Notifications [#46596886231](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886231) all passed on the merge commit.
-- The merged diff was limited to \`backend/tests/test_binance_usdm_order_flow_stream.py\`, this progress document and \`docs/ORDER-FLOW-ROADMAP.md\`: 142 additions, no deletions. No production signal logic, scoring, market-data adapter, order-placement path, secret or credential changed.
+- The merged diff was limited to `backend/tests/test_binance_usdm_order_flow_stream.py`, this progress document and `docs/ORDER-FLOW-ROADMAP.md`: 142 additions, no deletions. No production signal logic, scoring, market-data adapter, order-placement path, secret or credential changed.
 - The deterministic fixture proves the live stream state and causal replay agree for the covered UTC-session anchor and ID-gap recovery sequence: CVD/session delta +2 quantity, observed quote delta +210, final aggTrade ID 103, one duplicate and two replay backfill-recovery transitions. It does not prove predictive value, signal profitability or live provider availability.
 - No local pytest run is claimed; GitHub Actions is the validation source for this run.
 

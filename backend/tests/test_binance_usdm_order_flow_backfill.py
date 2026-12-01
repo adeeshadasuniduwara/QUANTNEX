@@ -230,3 +230,38 @@ def test_fetch_range_rejects_non_monotonic_exchange_timestamps():
         )
 
     assert error.value.code == "NON_MONOTONIC_TRADE_TIME"
+
+
+def test_retry_after_cooldown_is_shared_across_futures_symbols():
+    import asyncio
+    import time
+    from app import binance_usdm_order_flow_backfill as backfill_module
+
+    limited_client = FakeClient([
+        FakeResponse(
+            {"code": -1003, "msg": "Too many requests"},
+            status_code=429,
+            headers={"Retry-After": "0.05", "X-MBX-USED-WEIGHT-1M": "2390"},
+        ),
+    ])
+    allowed_client = FakeClient([
+        FakeResponse([_row(2, stamp=BASE + 200)]),
+    ])
+    first = BinanceUsdmAggTradeBackfill(limited_client, "BTCUSDT", SESSION)
+    second = BinanceUsdmAggTradeBackfill(allowed_client, "ETHUSDT", SESSION)
+
+    async def run():
+        with pytest.raises(UsdmAggTradeBackfillError) as error:
+            await first.fetch_range(1, 1, received_at_ms=BASE + 1000)
+        assert error.value.retry_after_seconds == 0.05
+
+        loop = asyncio.get_running_loop()
+        # Isolate the provider cooldown from the independent 1 req/s pacing.
+        backfill_module._LAST_REQUEST_AT[loop] = time.monotonic() - 2.0
+        started = time.monotonic()
+        events = await second.fetch_range(2, 2, received_at_ms=BASE + 1000)
+        elapsed = time.monotonic() - started
+        assert elapsed >= 0.04
+        assert [event["payload"]["a"] for event in events] == [2]
+
+    asyncio.run(run())

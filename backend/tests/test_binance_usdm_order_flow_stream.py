@@ -182,6 +182,10 @@ def test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix():
     assert snapshot["cvd"]["cvd_scope"] == "SINCE_UTC_SESSION_START"
     assert snapshot["trade_flow_60s"]["session_delta"] == pytest.approx(1.0)
     assert snapshot["trade_flow_60s"]["session_delta_coverage_complete"] is True
+    anchors = [event for event in stream.capture_events if event["event_type"] == "sessionAnchor"]
+    assert len(anchors) == 1
+    assert anchors[0]["source"] == "REST_SESSION_ANCHOR"
+    assert anchors[0]["payload"]["session_start_trade_id"] == 500
 
 
 def test_usdm_stream_recovers_live_trade_id_gap_with_bounded_rest_backfill():
@@ -314,3 +318,56 @@ def test_usdm_stream_clears_previous_session_anchor_metadata_on_utc_rollover():
     assert snapshot["session_date_utc"] == "2026-12-01"
     assert snapshot["cvd"]["session_delta"] is None
     assert snapshot["cvd"]["session_delta_coverage_complete"] is False
+
+
+def test_usdm_stream_archives_anchor_even_when_utc_prefix_backfill_is_rate_limited():
+    import asyncio
+    from datetime import datetime, timezone
+
+    base = int(datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    stamp = base + 2_000
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    stream._apply_trade(
+        {"a": 501, "p": "101", "q": "1", "T": stamp, "m": True},
+        stamp + 1,
+    )
+    stream.sequence_valid = True
+
+    class Response:
+        headers = {}
+
+        def __init__(self, payload, status_code=200, headers=None):
+            self.payload = payload
+            self.status_code = status_code
+            self.headers = headers or {}
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        async def get(self, url, params=None):
+            if "startTime" in (params or {}):
+                return Response([{
+                    "a": 500, "p": "100", "q": "2",
+                    "T": base + 1_000, "m": False,
+                }])
+            return Response(
+                {"code": -1003, "msg": "Too many requests"},
+                status_code=429,
+                headers={"Retry-After": "9", "X-MBX-USED-WEIGHT-1M": "2390"},
+            )
+
+    asyncio.run(stream._attempt_utc_session_anchor(Client()))
+    snapshot = stream.snapshot()
+    anchors = [event for event in stream.capture_events if event["event_type"] == "sessionAnchor"]
+
+    assert len(anchors) == 1
+    assert anchors[0]["payload"]["session_start_trade_id"] == 500
+    assert snapshot["session_anchor_status"] == "RATE_LIMITED"
+    assert snapshot["session_start_trade_id"] == 500
+    assert snapshot["cvd"]["session_delta"] is None
+    assert snapshot["cvd"]["session_delta_coverage_complete"] is False
+    assert snapshot["last_trade_backfill_error"]["status_code"] == 429

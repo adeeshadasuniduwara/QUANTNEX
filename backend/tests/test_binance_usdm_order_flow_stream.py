@@ -291,7 +291,7 @@ def test_usdm_stream_clears_previous_session_anchor_metadata_on_utc_rollover():
     from datetime import datetime, timezone
 
     previous_ms = int(datetime(2026, 11, 30, 23, 59, 59, 900000, tzinfo=timezone.utc).timestamp() * 1000)
-    next_ms = int(datetime(2026, 12, 1, 0, 0, 100000, tzinfo=timezone.utc).timestamp() * 1000)
+    next_ms = int(datetime(2026, 12, 1, 0, 0, 0, 100000, tzinfo=timezone.utc).timestamp() * 1000)
     stream = BinanceUsdmOrderFlowStream("BTCUSDT")
     stream.session_anchor_attempted = True
     stream.session_anchor_status = "COMPLETE_UTC_SESSION_PREFIX"

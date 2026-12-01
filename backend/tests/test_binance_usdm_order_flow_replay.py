@@ -64,6 +64,34 @@ def _snapshot(session, update_id, *, received, bids=None, asks=None):
     }
 
 
+def _session_anchor(session, session_date, trade_id, *, first_trade_time, received):
+    start = datetime.fromisoformat(session_date).replace(tzinfo=timezone.utc)
+    start_ms = int(start.timestamp() * 1000)
+    return {
+        "market_type": MARKET_TYPE,
+        "symbol": "BTCUSDT",
+        "event_type": "sessionAnchor",
+        "event_key": f"{session}:{session_date}",
+        "event_time_ms": first_trade_time,
+        "received_at_ms": received,
+        "source": "REST_SESSION_ANCHOR",
+        "stream_session_id": session,
+        "sequence_first": trade_id,
+        "sequence_last": trade_id,
+        "payload": {
+            "market_type": MARKET_TYPE,
+            "symbol": "BTCUSDT",
+            "session_timezone": "UTC",
+            "session_date_utc": session_date,
+            "session_start_ms": start_ms,
+            "session_start_trade_id": trade_id,
+            "first_trade_time_ms": first_trade_time,
+            "source": "BINANCE_USDM_PUBLIC_AGGTRADES_STARTTIME",
+            "coverage": "ANCHOR_ONLY_NOT_FULL_SESSION",
+        },
+    }
+
+
 def _depth(session, first, last, previous, *, received, bids=None, asks=None):
     event_time = received - 1
     return {
@@ -99,7 +127,7 @@ def test_usdm_replay_computes_aggressor_cvd_and_utc_session_delta_from_anchor():
     assert result["session_delta"] == pytest.approx(4.0)
     assert result["session_delta_coverage_complete"] is True
     assert result["observed_quote_delta"] == pytest.approx(396.0)
-    assert result["cvd_scope"] == "SINCE_STATE_SEED"
+    assert result["cvd_scope"] == "SINCE_UTC_SESSION_START"
     assert result["session_timezone"] == "UTC"
     assert result["data_provenance"]["ohlcv_volume_used_for_delta"] is False
 
@@ -255,3 +283,61 @@ def test_usdm_replay_out_of_order_unique_trade_id_invalidates_cvd_and_session_de
     assert result["cvd_value"] is None
     assert result["cvd_status"] == "INVALID_OUT_OF_ORDER_TRADE_ID"
     assert result["session_delta"] is None
+
+
+def test_usdm_replay_uses_archived_session_anchor_to_recover_prefix_without_arguments():
+    first_trade_time = BASE_UTC_MS + 1_000
+    live_successor = _trade(
+        401, 1, received=BASE_UTC_MS + 2_000, maker=True, session=SESSION_A
+    )
+    anchor = _session_anchor(
+        SESSION_A, "2026-11-29", 400,
+        first_trade_time=first_trade_time,
+        received=BASE_UTC_MS + 3_000,
+    )
+    backfill_first = _backfill(
+        400, 2, received=BASE_UTC_MS + 4_000,
+        event_time=first_trade_time, maker=False, session=SESSION_A,
+    )
+    backfill_successor = _backfill(
+        401, 1, received=BASE_UTC_MS + 4_000,
+        event_time=live_successor["event_time_ms"], maker=True, session=SESSION_A,
+    )
+
+    result = replay_usdm_order_flow_events(
+        "BTCUSDT",
+        [live_successor, anchor, backfill_first, backfill_successor],
+    )
+
+    assert result["session_anchor_count"] == 1
+    assert result["session_anchor_dates"] == ["2026-11-29"]
+    assert result["cvd_seed_trade_id"] == 400
+    assert result["cvd_scope"] == "SINCE_UTC_SESSION_START"
+    assert result["cvd_value"] == pytest.approx(1.0)
+    assert result["session_delta"] == pytest.approx(1.0)
+    assert result["session_delta_coverage_complete"] is True
+    assert result["backfill_recoveries"] == 1
+    assert result["trade_gap_detected"] is False
+
+
+def test_usdm_replay_fails_closed_on_conflicting_archived_session_anchors():
+    first = _session_anchor(
+        SESSION_A, "2026-11-29", 400,
+        first_trade_time=BASE_UTC_MS + 1_000,
+        received=BASE_UTC_MS + 2_000,
+    )
+    conflicting = _session_anchor(
+        SESSION_B, "2026-11-29", 401,
+        first_trade_time=BASE_UTC_MS + 1_100,
+        received=BASE_UTC_MS + 2_100,
+    )
+    trade = _trade(401, 1, received=BASE_UTC_MS + 3_000, session=SESSION_B)
+
+    result = replay_usdm_order_flow_events("BTCUSDT", [first, conflicting, trade])
+
+    assert result["conflicting_session_anchor"] is True
+    assert result["trade_integrity"] == "CONFLICTING_SESSION_ANCHOR"
+    assert result["cvd_value"] is None
+    assert result["cvd_status"] == "INVALID_CONFLICTING_SESSION_ANCHOR"
+    assert result["session_delta"] is None
+    assert result["session_delta_coverage_complete"] is False

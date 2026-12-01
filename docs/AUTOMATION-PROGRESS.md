@@ -1964,12 +1964,10 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 - A deterministic parity fixture does not replace a real retained Futures archive or a reachable public USDⓈ-M provider. HTTP 451, no COIN-M adapter, MARKET-only Futures entry, and lack of cost-adjusted OOS/paper evidence remain blockers/limitations.
 - No live signal, performance uplift, win-rate improvement or profitability claim is made.
 
-### Exact next steps
-1. Open a Compare & Pull Request against latest `main`; inspect the final head and wait for all required checks.
-2. Fix any parity or replay failure; never treat a failed earlier CI attempt as validation of the final head.
-3. Review the complete diff for fixture determinism, receive-time ordering, no secrets and no changes to live scoring or order-placement paths; merge only if mergeability and base are verified.
-4. Verify the merge SHA on `main` and run post-merge checks.
-5. Extend stream/replay parity across a second reconnect and UTC rollover, then pursue a reachable Futures public-provider run and retained raw-event archive before any CVD/session-delta scoring or OOS claim.
+### Pre-merge checklist (completed; see merge verification below)
+- PR #332 was opened against the latest main, the final diff was reviewed, all required final-head checks passed, and the PR was merged.
+- The merge SHA was verified on main and all post-merge checks passed.
+- Remaining work is tracked under `C38 next exact steps` below.
 
 
 ### C38 PR #332 first-head validation — 2026-12-01

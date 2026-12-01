@@ -26,6 +26,8 @@ MIN_REQUEST_INTERVAL_SECONDS = 1.0
 
 _REQUEST_LOCKS: WeakKeyDictionary = WeakKeyDictionary()
 _LAST_REQUEST_AT: WeakKeyDictionary = WeakKeyDictionary()
+_GLOBAL_BLOCKED_UNTIL: WeakKeyDictionary = WeakKeyDictionary()
+DEFAULT_PROVIDER_BACKOFF_SECONDS = 60.0
 
 
 class UsdmAggTradeBackfillError(RuntimeError):
@@ -113,17 +115,34 @@ class BinanceUsdmAggTradeBackfill:
             lock = asyncio.Lock()
             _REQUEST_LOCKS[loop] = lock
         async with lock:
+            now = time.monotonic()
             previous = _LAST_REQUEST_AT.get(loop)
-            if previous is not None:
-                delay = MIN_REQUEST_INTERVAL_SECONDS - (time.monotonic() - previous)
-                if delay > 0:
-                    await asyncio.sleep(delay)
+            blocked_until = _GLOBAL_BLOCKED_UNTIL.get(loop, 0.0)
+            interval_delay = (
+                MIN_REQUEST_INTERVAL_SECONDS - (now - previous)
+                if previous is not None else 0.0
+            )
+            provider_delay = blocked_until - now
+            delay = max(interval_delay, provider_delay, 0.0)
+            if delay > 0:
+                await asyncio.sleep(delay)
             try:
                 payload = await _request_json(self.client, ENDPOINT, params)
                 self.request_count += 1
                 return payload
             except BinanceUsdMDataError as exc:
                 self.request_count += 1
+                if exc.status_code in {403, 418, 429, 451}:
+                    retry_after = getattr(exc, "retry_after_seconds", None)
+                    cooldown = (
+                        max(float(retry_after), MIN_REQUEST_INTERVAL_SECONDS)
+                        if retry_after is not None
+                        else DEFAULT_PROVIDER_BACKOFF_SECONDS
+                    )
+                    _GLOBAL_BLOCKED_UNTIL[loop] = max(
+                        _GLOBAL_BLOCKED_UNTIL.get(loop, 0.0),
+                        time.monotonic() + cooldown,
+                    )
                 raise UsdmAggTradeBackfillError(
                     str(exc),
                     code="RATE_LIMITED" if exc.status_code in {418, 429} else "PROVIDER_BLOCKED" if exc.status_code in {403, 451} else "PROVIDER_ERROR",

@@ -1941,12 +1941,12 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 ## C38 — USDⓈ-M live-stream / causal-replay CVD parity (2026-12-01)
 
-**Branch:** \`test/usdm-stream-replay-cvd-parity-c38-20261201\`  
-**Base:** \`main\` at \`bdbf552658a54a9d25db9d3d564e03317446d15e\` (merged C37)  
+**Branch:** `test/usdm-stream-replay-cvd-parity-c38-20261201`  
+**Base:** `main` at `bdbf552658a54a9d25db9d3d564e03317446d15e` (merged C37)  
 **Status:** PR #332 opened; first-head Backend CI and Backend/Web CI passed; merge verification pending.
 
 ### Repository checkpoint
-- Latest \`main\` is C37 merge \`bdbf552658a54a9d25db9d3d564e03317446d15e\`, PR [#331](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/331), merged 2026-12-01 06:50:54 UTC.
+- Latest `main` is C37 merge `bdbf552658a54a9d25db9d3d564e03317446d15e`, PR [#331](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/331), merged 2026-12-01 06:50:54 UTC.
 - Final C37 PR-head Backend CI and Backend/Web CI passed; post-merge Backend CI, Backend/Web CI and Telegram notification workflow passed on the main push.
 - Reviewed current Spot and USDⓈ-M signal engines, CVD state machine, Futures backfill/stream/replay, capability matrix, smoke script/workflow, open PRs and recent Actions. No open issue objects were returned by the issue listing. Open PR #330 is a separate GitHub API cache change; other open PRs are unrelated to this core signal phase.
 - Latest scheduled live smoke visible in Actions remains run [#46394543182](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46394543182), 2026-11-30. It discovered 1,381 eligible Spot pairs, completed a rotating 20/20 Spot candle sample with WAIT below 8/10, and had one BTCUSDT Spot Order Flow probe READY. USDⓈ-M exchangeInfo returned HTTP 451; no live Futures universe scan was completed. No newer 2026-12-01 scheduled run was present in the inspected recent-run page.
@@ -1954,7 +1954,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 ### C38 validation change
 - Add one deterministic integration fixture that drives the actual USDⓈ-M stream through a UTC-session prefix bootstrap, then a missing aggregate-trade ID recovered through bounded REST backfill.
-- Replay the stream's actual captured normalized events through \`replay_usdm_order_flow_events\` using the same explicit UTC anchor.
+- Replay the stream's actual captured normalized events through `replay_usdm_order_flow_events` using the same explicit UTC anchor.
 - Compare live state and replay CVD, session delta, completeness and final aggregate-trade ID; independently assert hand-computed aggressor quote delta, duplicate handling, both backfill recovery points and no OHLCV-volume substitution.
 - Use a fixed UTC timestamp and fake HTTP client. The test opens no network connection and places no orders. It validates parity between the live state machine and retained-event replay, not predictive edge or profitability.
 
@@ -1965,16 +1965,16 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 - No live signal, performance uplift, win-rate improvement or profitability claim is made.
 
 ### Exact next steps
-1. Open a Compare & Pull Request against latest \`main\`; inspect the final head and wait for all required checks.
+1. Open a Compare & Pull Request against latest `main`; inspect the final head and wait for all required checks.
 2. Fix any parity or replay failure; never treat a failed earlier CI attempt as validation of the final head.
 3. Review the complete diff for fixture determinism, receive-time ordering, no secrets and no changes to live scoring or order-placement paths; merge only if mergeability and base are verified.
-4. Verify the merge SHA on \`main\` and run post-merge checks.
+4. Verify the merge SHA on `main` and run post-merge checks.
 5. Extend stream/replay parity across a second reconnect and UTC rollover, then pursue a reachable Futures public-provider run and retained raw-event archive before any CVD/session-delta scoring or OOS claim.
 
 
 ### C38 PR #332 first-head validation — 2026-12-01
-- Opened [PR #332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) against \`main\` at \`bdbf552658a54a9d25db9d3d564e03317446d15e\`.
-- First PR head \`076946f5e9cb556c7af7d8e322f782dad0b710f3\` compared 3 commits ahead / 0 behind and changed exactly the intended three files.
+- Opened [PR #332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) against `main` at `bdbf552658a54a9d25db9d3d564e03317446d15e`.
+- First PR head `076946f5e9cb556c7af7d8e322f782dad0b710f3` compared 3 commits ahead / 0 behind and changed exactly the intended three files.
 - Backend CI [#46596245122](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596245122) passed. Backend/Web CI [#46596245024](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596245024) passed, including Python 3.12, Python 3.14 and web-check.
 - Full PR file review found only the deterministic stream/replay test and the two requested progress documents. No production signal code, execution route, credential, secret or unrelated file changed.
-- GitHub reported \`mergeable=true\` and \`mergeable_state=clean\` after checks. A documentation validation update is being added to the same PR, so these checks are first-head evidence only; the updated final head must pass again before merge.
+- GitHub reported `mergeable=true` and `mergeable_state=clean` after checks. A documentation validation update is being added to the same PR, so these checks are first-head evidence only; the updated final head must pass again before merge.

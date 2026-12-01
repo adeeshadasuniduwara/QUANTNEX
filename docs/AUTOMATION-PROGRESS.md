@@ -1943,7 +1943,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 **Branch:** `test/usdm-stream-replay-cvd-parity-c38-20261201`  
 **Base:** `main` at `bdbf552658a54a9d25db9d3d564e03317446d15e` (merged C37)  
-**Status:** PR #332 opened; first-head Backend CI and Backend/Web CI passed; merge verification pending.
+**Status:** PR #332 merged as `bf58163dc2611ae25b296fc235b6b34e859b4891`; final-head and post-merge CI passed.
 
 ### Repository checkpoint
 - Latest `main` is C37 merge `bdbf552658a54a9d25db9d3d564e03317446d15e`, PR [#331](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/331), merged 2026-12-01 06:50:54 UTC.
@@ -1978,3 +1978,19 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 - Backend CI [#46596245122](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596245122) passed. Backend/Web CI [#46596245024](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596245024) passed, including Python 3.12, Python 3.14 and web-check.
 - Full PR file review found only the deterministic stream/replay test and the two requested progress documents. No production signal code, execution route, credential, secret or unrelated file changed.
 - GitHub reported `mergeable=true` and `mergeable_state=clean` after checks. A documentation validation update is being added to the same PR, so these checks are first-head evidence only; the updated final head must pass again before merge.
+
+
+### C38 merge and post-merge verification — 2026-12-01
+
+- PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) was squash-merged as \`bf58163dc2611ae25b296fc235b6b34e859b4891\` at 2026-12-01 07:15:27 UTC. Main was verified at this exact commit; it is one commit ahead of the C37 base and has no divergence.
+- Final PR head: \`4ae849ea06f6f4af6b2793cf484f8a0b6b480b30\`. Backend CI [#46596619798](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619798) and Backend/Web CI [#46596619827](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619827) passed. The matrix included Python 3.12, Python 3.14 and web-check.
+- Post-merge Backend CI [#46596886289](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886289), Backend/Web CI [#46596886297](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886297), and Telegram Update Notifications [#46596886231](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886231) all passed on the merge commit.
+- The merged diff was limited to \`backend/tests/test_binance_usdm_order_flow_stream.py\`, this progress document and \`docs/ORDER-FLOW-ROADMAP.md\`: 142 additions, no deletions. No production signal logic, scoring, market-data adapter, order-placement path, secret or credential changed.
+- The deterministic fixture proves the live stream state and causal replay agree for the covered UTC-session anchor and ID-gap recovery sequence: CVD/session delta +2 quantity, observed quote delta +210, final aggTrade ID 103, one duplicate and two replay backfill-recovery transitions. It does not prove predictive value, signal profitability or live provider availability.
+- No local pytest run is claimed; GitHub Actions is the validation source for this run.
+
+### C38 next exact steps
+1. C39: extend stream/replay parity across a second WebSocket reconnect and UTC rollover, including the case where the new UTC session anchor is blocked or incomplete.
+2. Obtain a reachable USDⓈ-M public-provider run from an application runner; HTTP 451 from the GitHub runner remains a provider restriction, not a Futures WAIT or successful scan.
+3. Obtain a retained, coverage-audited Spot/Futures raw-event archive and run same-fold candle-only, aggressor-only, L2-only and combined cost-adjusted walk-forward/ablation evaluation.
+4. Keep CVD/session delta diagnostic/continuity evidence only until the replay, data coverage and independent OOS results justify a calibrated scoring change. COIN-M and USDⓈ-M LIMIT fill/partial-fill remain unsupported.

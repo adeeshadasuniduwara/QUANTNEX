@@ -1943,7 +1943,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 **Branch:** \`test/usdm-stream-replay-cvd-parity-c38-20261201\`  
 **Base:** \`main\` at \`bdbf552658a54a9d25db9d3d564e03317446d15e\` (merged C37)  
-**Status:** deterministic integration regression added; PR and CI validation pending.
+**Status:** PR #332 opened; first-head Backend CI and Backend/Web CI passed; merge verification pending.
 
 ### Repository checkpoint
 - Latest \`main\` is C37 merge \`bdbf552658a54a9d25db9d3d564e03317446d15e\`, PR [#331](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/331), merged 2026-12-01 06:50:54 UTC.
@@ -1970,3 +1970,11 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 3. Review the complete diff for fixture determinism, receive-time ordering, no secrets and no changes to live scoring or order-placement paths; merge only if mergeability and base are verified.
 4. Verify the merge SHA on \`main\` and run post-merge checks.
 5. Extend stream/replay parity across a second reconnect and UTC rollover, then pursue a reachable Futures public-provider run and retained raw-event archive before any CVD/session-delta scoring or OOS claim.
+
+
+### C38 PR #332 first-head validation — 2026-12-01
+- Opened [PR #332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) against \`main\` at \`bdbf552658a54a9d25db9d3d564e03317446d15e\`.
+- First PR head \`076946f5e9cb556c7af7d8e322f782dad0b710f3\` compared 3 commits ahead / 0 behind and changed exactly the intended three files.
+- Backend CI [#46596245122](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596245122) passed. Backend/Web CI [#46596245024](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596245024) passed, including Python 3.12, Python 3.14 and web-check.
+- Full PR file review found only the deterministic stream/replay test and the two requested progress documents. No production signal code, execution route, credential, secret or unrelated file changed.
+- GitHub reported \`mergeable=true\` and \`mergeable_state=clean\` after checks. A documentation validation update is being added to the same PR, so these checks are first-head evidence only; the updated final head must pass again before merge.

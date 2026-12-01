@@ -135,7 +135,7 @@ class BinanceUsdmAggTradeBackfill:
                 if exc.status_code in {403, 418, 429, 451}:
                     retry_after = getattr(exc, "retry_after_seconds", None)
                     cooldown = (
-                        max(float(retry_after), MIN_REQUEST_INTERVAL_SECONDS)
+                        max(float(retry_after), 0.0)
                         if retry_after is not None
                         else DEFAULT_PROVIDER_BACKOFF_SECONDS
                     )

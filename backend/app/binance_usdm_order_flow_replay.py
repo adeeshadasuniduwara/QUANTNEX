@@ -332,10 +332,36 @@ def replay_usdm_order_flow_events(
         ordered.append((event["received_at_ms"], index, event))
     ordered.sort(key=lambda item: (item[0], item[1]))
 
+    session_anchors: dict[date, int] = {}
+    conflicting_session_anchor = False
+    conflicting_anchor_dates: set[date] = set()
+    for _received_ms, _index, event in ordered:
+        if event["event_type"] != "sessionAnchor":
+            continue
+        anchor_payload = event["payload"]
+        anchor_day = date.fromisoformat(str(anchor_payload["session_date_utc"]))
+        anchor_trade_id = int(anchor_payload["session_start_trade_id"])
+        previous_anchor = session_anchors.get(anchor_day)
+        if previous_anchor is not None and previous_anchor != anchor_trade_id:
+            conflicting_session_anchor = True
+            conflicting_anchor_dates.add(anchor_day)
+        else:
+            session_anchors[anchor_day] = anchor_trade_id
+    for conflicting_day in conflicting_anchor_dates:
+        session_anchors.pop(conflicting_day, None)
+    if anchor_id is not None and anchor_date is not None:
+        recorded_anchor = session_anchors.get(anchor_date)
+        if recorded_anchor is not None and recorded_anchor != anchor_id:
+            raise UsdmOrderFlowReplayError("Explicit UTC session anchor conflicts with archived anchor metadata.")
+        session_anchors[anchor_date] = anchor_id
+
     trade_state = AggTradeCvdState(normalized_symbol)
-    trade_state_seeded = anchor_id is not None and anchor_date is not None
-    if trade_state_seeded:
+    trade_state_seeded = False
+    active_anchor_date: date | None = None
+    if anchor_id is not None and anchor_date is not None:
         trade_state.begin_utc_session(anchor_id, anchor_date)
+        trade_state_seeded = True
+        active_anchor_date = anchor_date
     trade_payloads: dict[int, tuple[Any, ...]] = {}
     pending_live: list[dict[str, Any]] = []
     buy_volume = Decimal("0")
@@ -408,7 +434,17 @@ def replay_usdm_order_flow_events(
 
         kind = event["event_type"]
         payload = event["payload"]
+        if kind == "sessionAnchor":
+            continue
         if kind == "aggTrade":
+            trade_date = datetime.fromtimestamp(
+                int(payload["T"]) / 1000, timezone.utc
+            ).date()
+            recorded_anchor_id = session_anchors.get(trade_date)
+            if recorded_anchor_id is not None and active_anchor_date != trade_date:
+                trade_state.begin_utc_session(recorded_anchor_id, trade_date)
+                trade_state_seeded = True
+                active_anchor_date = trade_date
             trade_id = int(payload["a"])
             signature = (
                 str(payload["p"]), str(payload["q"]), int(payload["T"]), bool(payload["m"])
@@ -486,7 +522,8 @@ def replay_usdm_order_flow_events(
     observed_total = buy_volume + sell_volume
     observed_delta = buy_volume - sell_volume
     trade_integrity = (
-        "CONFLICTING_DUPLICATE_TRADE_ID" if conflicting_trade_duplicate
+        "CONFLICTING_SESSION_ANCHOR" if conflicting_session_anchor
+        else "CONFLICTING_DUPLICATE_TRADE_ID" if conflicting_trade_duplicate
         else "OUT_OF_ORDER_TRADE_ID" if out_of_order_trade_id
         else "ID_GAP_UNRECOVERED" if trade_snapshot and trade_snapshot["gap_detected"]
         else "CONTIGUOUS_FROM_SEED" if trade_snapshot and trade_snapshot["coverage_complete"]
@@ -505,11 +542,19 @@ def replay_usdm_order_flow_events(
         }
     cvd_value = (
         trade_snapshot["cvd_value"]
-        if trade_snapshot and not conflicting_trade_duplicate and not out_of_order_trade_id else None
+        if trade_snapshot and not conflicting_session_anchor
+        and not conflicting_trade_duplicate and not out_of_order_trade_id else None
     )
     session_delta = (
         trade_snapshot["session_delta"]
-        if trade_snapshot and not conflicting_trade_duplicate and not out_of_order_trade_id else None
+        if trade_snapshot and not conflicting_session_anchor
+        and not conflicting_trade_duplicate and not out_of_order_trade_id else None
+    )
+    cvd_scope = (
+        "SINCE_UTC_SESSION_START"
+        if trade_snapshot and active_anchor_date is not None
+        and trade_state.session_date_utc == active_anchor_date
+        else trade_snapshot["cvd_scope"] if trade_snapshot else None
     )
     return {
         "market_type": MARKET_TYPE,
@@ -523,6 +568,9 @@ def replay_usdm_order_flow_events(
         "trade_count": trade_event_count,
         "duplicate_trade_count": duplicate_trade_count,
         "conflicting_trade_duplicate": conflicting_trade_duplicate,
+        "conflicting_session_anchor": conflicting_session_anchor,
+        "session_anchor_count": len(session_anchors),
+        "session_anchor_dates": sorted(day.isoformat() for day in session_anchors),
         "out_of_order_trade_id": out_of_order_trade_id,
         "buy_volume": float(buy_volume),
         "sell_volume": float(sell_volume),
@@ -531,9 +579,10 @@ def replay_usdm_order_flow_events(
         "observed_delta_ratio": float(observed_delta / observed_total) if observed_total > 0 else None,
         "observed_delta_scope": "UNIQUE_ARCHIVED_AGGTRADES_NOT_PROVEN_COMPLETE",
         "cvd_value": cvd_value,
-        "cvd_scope": trade_snapshot["cvd_scope"] if trade_snapshot else None,
+        "cvd_scope": cvd_scope,
         "cvd_status": (
-            "INVALID_CONFLICTING_DUPLICATE" if conflicting_trade_duplicate
+            "INVALID_CONFLICTING_SESSION_ANCHOR" if conflicting_session_anchor
+            else "INVALID_CONFLICTING_DUPLICATE" if conflicting_trade_duplicate
             else "INVALID_OUT_OF_ORDER_TRADE_ID" if out_of_order_trade_id
             else trade_snapshot["cvd_status"] if trade_snapshot else "NOT_AVAILABLE_NO_TRADES"
         ),
@@ -547,6 +596,7 @@ def replay_usdm_order_flow_events(
         "session_delta_coverage_complete": bool(
             trade_snapshot
             and trade_snapshot["session_delta_coverage_complete"]
+            and not conflicting_session_anchor
             and not conflicting_trade_duplicate
             and not out_of_order_trade_id
         ),

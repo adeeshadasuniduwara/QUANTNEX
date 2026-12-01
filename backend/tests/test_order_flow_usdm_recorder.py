@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from app.order_flow_usdm_recorder import MARKET_TYPE, UsdmRawEventError, _validate_event
 
@@ -116,3 +118,52 @@ def test_usdm_recorder_rejects_rest_gap_backfill_for_non_trade_events():
             sequence_last=200,
             payload={"U": 200, "u": 200, "pu": 199, "E": 1700000000000, "b": [], "a": []},
         ))
+
+
+def _session_anchor_event(*, session="0123456789abcdef0123456789abcdef", trade_id=500):
+    session_date = "2026-11-30"
+    start_ms = int(datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    first_trade_ms = start_ms + 1_000
+    return {
+        "market_type": MARKET_TYPE,
+        "symbol": "BTCUSDT",
+        "event_type": "sessionAnchor",
+        "event_key": f"{session}:{session_date}",
+        "event_time_ms": first_trade_ms,
+        "received_at_ms": first_trade_ms + 1_000,
+        "source": "REST_SESSION_ANCHOR",
+        "stream_session_id": session,
+        "sequence_first": trade_id,
+        "sequence_last": trade_id,
+        "payload": {
+            "market_type": MARKET_TYPE,
+            "symbol": "BTCUSDT",
+            "session_timezone": "UTC",
+            "session_date_utc": session_date,
+            "session_start_ms": start_ms,
+            "session_start_trade_id": trade_id,
+            "first_trade_time_ms": first_trade_ms,
+            "source": "BINANCE_USDM_PUBLIC_AGGTRADES_STARTTIME",
+            "coverage": "ANCHOR_ONLY_NOT_FULL_SESSION",
+        },
+    }
+
+
+def test_usdm_recorder_accepts_explicit_utc_session_anchor_metadata():
+    validated = _validate_event(_session_anchor_event())
+    assert validated[0] == "BTCUSDT"
+    assert validated[1] == "sessionAnchor"
+    assert validated[2] == "0123456789abcdef0123456789abcdef:2026-11-30"
+
+
+def test_usdm_recorder_rejects_mismatched_utc_session_anchor_sequence_and_date():
+    anchor = _session_anchor_event()
+    anchor["sequence_first"] = 499
+    with pytest.raises(UsdmRawEventError, match="identity, date, sequence"):
+        _validate_event(anchor)
+
+    anchor = _session_anchor_event()
+    anchor["payload"]["first_trade_time_ms"] -= 86_400_000
+    anchor["event_time_ms"] -= 86_400_000
+    with pytest.raises(UsdmRawEventError, match="identity, date, sequence"):
+        _validate_event(anchor)

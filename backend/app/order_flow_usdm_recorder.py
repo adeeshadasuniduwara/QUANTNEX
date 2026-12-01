@@ -57,12 +57,21 @@ def _validate_event(event):
             anchor_symbol = str(payload["symbol"]).upper()
             anchor_market = str(payload["market_type"])
             session_date = date.fromisoformat(str(payload["session_date_utc"]))
-            session_start_ms = int(payload["session_start_ms"])
-            first_trade_id = int(payload["session_start_trade_id"])
-            first_trade_ms = int(payload["first_trade_time_ms"])
+            raw_start_ms = payload["session_start_ms"]
+            raw_trade_id = payload["session_start_trade_id"]
+            raw_first_trade_ms = payload["first_trade_time_ms"]
+            if any(
+                isinstance(value, bool) or not isinstance(value, int)
+                for value in (raw_start_ms, raw_trade_id, raw_first_trade_ms)
+            ):
+                raise ValueError
+            session_start_ms = raw_start_ms
+            first_trade_id = raw_trade_id
+            first_trade_ms = raw_first_trade_ms
             coverage = str(payload["coverage"])
             session_timezone = str(payload["session_timezone"])
-        except (KeyError, TypeError, ValueError, OverflowError):
+            event_date = datetime.fromtimestamp(event_ms / 1000, timezone.utc).date()
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
             raise UsdmRawEventError("UTC session anchor metadata is malformed.") from None
         expected_start_ms = int(datetime.combine(
             session_date, datetime.min.time(), tzinfo=timezone.utc
@@ -75,7 +84,7 @@ def _validate_event(event):
             or session_start_ms != expected_start_ms
             or first_trade_id < 0
             or first_trade_ms != event_ms
-            or datetime.fromtimestamp(event_ms / 1000, timezone.utc).date() != session_date
+            or event_date != session_date
             or event_ms > received_ms + 2_000
             or isinstance(first, bool) or not isinstance(first, int) or first != first_trade_id
             or isinstance(last, bool) or not isinstance(last, int) or last != first_trade_id

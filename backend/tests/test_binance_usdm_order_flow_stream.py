@@ -182,3 +182,106 @@ def test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix():
     assert snapshot["cvd"]["cvd_scope"] == "SINCE_UTC_SESSION_START"
     assert snapshot["trade_flow_60s"]["session_delta"] == pytest.approx(1.0)
     assert snapshot["trade_flow_60s"]["session_delta_coverage_complete"] is True
+
+
+def test_usdm_stream_recovers_live_trade_id_gap_with_bounded_rest_backfill():
+    import asyncio
+    from datetime import datetime, timezone
+
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    rows = {
+        101: {"a": 101, "p": "100", "q": "2", "T": now_ms - 1_000, "m": True},
+    }
+
+    class Response:
+        status_code = 200
+        headers = {}
+
+        def json(self):
+            return [rows[101]]
+
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        async def get(self, url, params=None):
+            self.calls.append(dict(params or {}))
+            return Response()
+
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    client = Client()
+
+    async def run():
+        await stream._apply_market_event(
+            "aggTrade",
+            {"a": 100, "p": "100", "q": "1", "T": now_ms - 2_000, "m": False},
+            now_ms - 1_999,
+            client,
+        )
+        await stream._apply_market_event(
+            "aggTrade",
+            {"a": 102, "p": "101", "q": "3", "T": now_ms, "m": False},
+            now_ms,
+            client,
+        )
+
+    asyncio.run(run())
+
+    snapshot = stream.snapshot()
+    assert client.calls == [{"symbol": "BTCUSDT", "fromId": 101, "limit": 1}]
+    assert snapshot["cvd"]["last_agg_trade_id"] == 102
+    assert snapshot["cvd"]["cvd_value"] == pytest.approx(2.0)
+    assert snapshot["cvd"]["gap_detected"] is False
+    assert snapshot["trade_integrity_status"] == "CONTIGUOUS_AFTER_REST_BACKFILL"
+    assert snapshot["trade_flow_60s"]["trade_count"] == 3
+    assert snapshot["trade_flow_60s"]["coverage"] == "OBSERVED_STREAM_WINDOW_NOT_PROVEN_COMPLETE"
+    assert [row["agg_trade_id"] for row in stream.recent_trades] == [100, 101, 102]
+    assert stream.capture_events[-1]["source"] == "REST_GAP_BACKFILL"
+    assert stream.capture_events[-1]["payload"]["a"] == 101
+
+
+def test_usdm_stream_keeps_trade_flow_ineligible_when_gap_backfill_is_rate_limited():
+    import asyncio
+    import time
+    from datetime import datetime, timezone
+
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+
+    class Response:
+        status_code = 429
+        headers = {"Retry-After": "7", "X-MBX-USED-WEIGHT-1M": "2390"}
+
+    class Client:
+        async def get(self, url, params=None):
+            return Response()
+
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    client = Client()
+
+    async def run():
+        await stream._apply_market_event(
+            "aggTrade",
+            {"a": 200, "p": "100", "q": "1", "T": now_ms - 1_000, "m": False},
+            now_ms - 999,
+            client,
+        )
+        await stream._apply_market_event(
+            "aggTrade",
+            {"a": 202, "p": "101", "q": "1", "T": now_ms, "m": False},
+            now_ms,
+            client,
+        )
+
+    asyncio.run(run())
+
+    snapshot = stream.snapshot()
+    assert snapshot["cvd"]["gap_detected"] is True
+    assert snapshot["cvd"]["cvd_value"] is None
+    assert snapshot["trade_flow_60s"]["coverage"] == "INCOMPLETE_TRADE_ID_GAP"
+    assert snapshot["trade_integrity_status"] == "RATE_LIMITED"
+    assert snapshot["last_trade_backfill_error"]["status_code"] == 429
+    assert snapshot["last_trade_backfill_error"]["retry_after_seconds"] == 7.0
+    assert stream._gap_retry_not_before > time.monotonic()

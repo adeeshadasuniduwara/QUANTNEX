@@ -51,7 +51,7 @@
 The live stream now owns an `AggTradeCvdState` that survives WebSocket reconnects within the manager's stream instance. Binance USDⓈ-M public `/fapi/v1/aggTrades` is used for bounded recovery only:
 
 - Inclusive `fromId` paging; page size at most 1,000, total recovery at most 5,000 IDs/five pages.
-- A shared per-event-loop one-request-per-second throttle. HTTP 418/429/403/451 is surfaced with status, `Retry-After` and `X-MBX-USED-WEIGHT-1M`; there is no immediate retry or host rotation after those responses.
+- A shared per-event-loop one-request-per-second throttle plus a shared provider cooldown across all active Futures streams. HTTP 418/429/403/451 blocks subsequent backfill requests until the supplied `Retry-After` deadline expires (or 60 seconds when absent); status and `X-MBX-USED-WEIGHT-1M` remain visible, and there is no immediate retry or host rotation.
 - A UTC-midnight anchor query uses `startTime` only. The first returned ID is an anchor, not proof of complete session delta. Live session delta is populated only when the full anchor-to-stream-head prefix fits the 1,000-trade bootstrap cap and every trade ID and UTC date validates.
 - A trade-ID gap requests the missing range and applies it together with the observed successor. Recovered events are tagged `REST_GAP_BACKFILL` and archived under the active stream session.
 - While a gap or out-of-order ID remains unresolved, the 60-second flow coverage changes from the ordinary observed-window label to an explicit incomplete state. The existing Futures signal gate rejects that state.

@@ -1924,3 +1924,10 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 3. Verify main contains the merge SHA and run post-merge checks.
 4. Add a retained USDⓈ-M archive fixture spanning UTC rollover and more than one reconnect; compare stream CVD/session output with replay arithmetic.
 5. Keep CVD/session delta out of live signal scoring until a reachable public-provider run and matched cost-adjusted OOS/ablation evidence exist.
+
+
+### C37 rate-limit safety supplement — 2026-12-01
+- Extended the per-event-loop Futures REST throttle so HTTP 418/429/403/451 establishes a shared cooldown for every active symbol stream, not only the stream that received the response.
+- Honor the parsed Retry-After deadline globally while retaining the independent one-request-per-second pacing; when no header is supplied, use a conservative 60-second provider cooldown. The original status, Retry-After and used-weight values remain exposed to diagnostics.
+- Added a deterministic cross-symbol test proving a second collector waits for the first collector's Retry-After window. The stream integration tests also cover exact 100 → 102 recovery through REST ID 101 and fail-closed HTTP 429 handling.
+- Fresh Backend CI and Backend + Web CI are required on the latest branch head before merge; no local test run is claimed.

@@ -9,7 +9,7 @@ complete only when an explicit session-start trade ID is supplied.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -55,13 +55,13 @@ def _validate_event(event: Any, symbol: str) -> dict[str, Any]:
     if str(event.get("symbol") or "").strip().upper() != symbol:
         raise UsdmOrderFlowReplayError("Futures replay cannot mix symbols.")
     kind = event.get("event_type")
-    if kind not in {"aggTrade", "depthSnapshot", "depthUpdate", "markPriceUpdate", "forceOrder"}:
+    if kind not in {"aggTrade", "sessionAnchor", "depthSnapshot", "depthUpdate", "markPriceUpdate", "forceOrder"}:
         raise UsdmOrderFlowReplayError("Unsupported USDⓈ-M replay event type.")
     session = str(event.get("stream_session_id") or "")
     if not re.fullmatch(r"[a-f0-9]{32}", session):
         raise UsdmOrderFlowReplayError("Futures replay stream-session identity is invalid.")
     source = str(event.get("source") or "")
-    if source not in {"WEBSOCKET", "REST_SNAPSHOT", "REST_GAP_BACKFILL"}:
+    if source not in {"WEBSOCKET", "REST_SNAPSHOT", "REST_GAP_BACKFILL", "REST_SESSION_ANCHOR"}:
         raise UsdmOrderFlowReplayError("Futures replay event provenance is invalid.")
     event_ms = _integer(event.get("event_time_ms"), "event time", minimum=1)
     received_ms = _integer(event.get("received_at_ms"), "receive time", minimum=1)
@@ -82,6 +82,40 @@ def _validate_event(event: Any, symbol: str) -> dict[str, Any]:
             raise UsdmOrderFlowReplayError(str(exc)) from exc
         if normalized["event_time_ms"] != event_ms or str(event.get("event_key")) != normalized["event_key"]:
             raise UsdmOrderFlowReplayError("Aggregate-trade archive identity does not match its payload.")
+    elif kind == "sessionAnchor":
+        if source != "REST_SESSION_ANCHOR":
+            raise UsdmOrderFlowReplayError("UTC session anchors require REST session-anchor provenance.")
+        try:
+            anchor_symbol = str(payload["symbol"]).upper()
+            anchor_market = str(payload["market_type"])
+            anchor_date = date.fromisoformat(str(payload["session_date_utc"]))
+            raw_start = payload["session_start_ms"]
+            raw_id = payload["session_start_trade_id"]
+            raw_first_time = payload["first_trade_time_ms"]
+            if any(isinstance(value, bool) or not isinstance(value, int)
+                   for value in (raw_start, raw_id, raw_first_time)):
+                raise ValueError
+            expected_start = int(datetime.combine(
+                anchor_date, datetime.min.time(), tzinfo=timezone.utc
+            ).timestamp() * 1000)
+            event_date = datetime.fromtimestamp(event_ms / 1000, timezone.utc).date()
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            raise UsdmOrderFlowReplayError("UTC session anchor metadata is malformed.") from None
+        if (
+            anchor_symbol != symbol
+            or anchor_market != MARKET_TYPE
+            or payload.get("session_timezone") != "UTC"
+            or payload.get("coverage") != "ANCHOR_ONLY_NOT_FULL_SESSION"
+            or raw_start != expected_start
+            or raw_id < 0
+            or raw_first_time != event_ms
+            or event_date != anchor_date
+            or event_ms > received_ms + 2_000
+            or event.get("sequence_first") != raw_id
+            or event.get("sequence_last") != raw_id
+            or str(event.get("event_key")) != f"{session}:{anchor_date.isoformat()}"
+        ):
+            raise UsdmOrderFlowReplayError("UTC session anchor identity, date, sequence or provenance is invalid.")
     elif kind == "depthSnapshot":
         if source != "REST_SNAPSHOT" or event_ms != received_ms:
             raise UsdmOrderFlowReplayError("Depth snapshots require REST receive-time provenance.")

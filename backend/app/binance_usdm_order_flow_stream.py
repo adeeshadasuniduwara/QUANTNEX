@@ -179,6 +179,11 @@ class BinanceUsdmOrderFlowStream:
         if previous_session_date is not None and self.cvd_state.session_date_utc != previous_session_date:
             self.session_anchor_attempted = False
             self.session_anchor_status = "UTC_SESSION_ROLLOVER_REANCHOR_PENDING"
+            self.session_start_trade_id = None
+            self.session_date_utc = (
+                self.cvd_state.session_date_utc.isoformat()
+                if self.cvd_state.session_date_utc else None
+            )
         if state_status == "APPLIED":
             self._append_recent_trade(event)
             self.trade_integrity_status = "CONTIGUOUS"
@@ -314,6 +319,11 @@ class BinanceUsdmOrderFlowStream:
         if self.cvd_state.session_date_utc != previous_session_date:
             self.session_anchor_attempted = False
             self.session_anchor_status = "UTC_SESSION_ROLLOVER_REANCHOR_PENDING"
+            self.session_start_trade_id = None
+            self.session_date_utc = (
+                self.cvd_state.session_date_utc.isoformat()
+                if self.cvd_state.session_date_utc else None
+            )
         self.trade_integrity_status = "CONTIGUOUS_AFTER_REST_BACKFILL"
         self.last_trade_backfill_error = None
         self._gap_retry_not_before = 0.0

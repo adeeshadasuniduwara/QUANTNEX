@@ -43,11 +43,20 @@ async def _cache_guard():
 
 
 class BinanceUsdMDataError(RuntimeError):
-    """USDⓈ-M provider/data failure with an optional HTTP status for safe classification."""
+    """USDⓈ-M provider/data failure with rate-limit diagnostics when available."""
 
-    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retry_after_seconds: float | None = None,
+        used_weight_1m: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.retry_after_seconds = retry_after_seconds
+        self.used_weight_1m = used_weight_1m
 
 
 async def _request_json(client: httpx.AsyncClient, path: str,
@@ -57,9 +66,26 @@ async def _request_json(client: httpx.AsyncClient, path: str,
         try:
             response = await client.get(base + path, params=params)
             if response.status_code in {418, 429, 403, 451}:
+                headers = getattr(response, "headers", {}) or {}
+                raw_retry_after = headers.get("Retry-After")
+                try:
+                    retry_after = float(raw_retry_after) if raw_retry_after is not None else None
+                    if retry_after is not None and (not math.isfinite(retry_after) or retry_after < 0):
+                        retry_after = None
+                except (TypeError, ValueError, OverflowError):
+                    retry_after = None
+                raw_used_weight = headers.get("X-MBX-USED-WEIGHT-1M")
+                try:
+                    used_weight = int(raw_used_weight) if raw_used_weight is not None else None
+                    if used_weight is not None and used_weight < 0:
+                        used_weight = None
+                except (TypeError, ValueError, OverflowError):
+                    used_weight = None
                 raise BinanceUsdMDataError(
                     f"Binance USDⓈ-M public endpoint blocked or rate-limited ({response.status_code}); retry later.",
                     status_code=response.status_code,
+                    retry_after_seconds=retry_after,
+                    used_weight_1m=used_weight,
                 )
             if 400 <= response.status_code < 500 and response.status_code not in {408, 425}:
                 raise BinanceUsdMDataError(
@@ -96,6 +122,8 @@ async def get_binance_usdm_symbol_info(force_refresh: bool = False) -> dict[str,
             raise BinanceUsdMDataError(
                 f"Could not retrieve USDⓈ-M exchangeInfo: {exc}",
                 status_code=exc.status_code,
+                retry_after_seconds=exc.retry_after_seconds,
+                used_weight_1m=exc.used_weight_1m,
             ) from exc
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             raise BinanceUsdMDataError(f"Could not retrieve USDⓈ-M exchangeInfo: {exc}") from exc
@@ -167,6 +195,8 @@ async def fetch_binance_usdm_candles(symbol: str, interval: str, limit: int = 10
         raise BinanceUsdMDataError(
             f"Could not load {normalized} USDⓈ-M candles: {exc}",
             status_code=exc.status_code,
+            retry_after_seconds=exc.retry_after_seconds,
+            used_weight_1m=exc.used_weight_1m,
         ) from exc
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         raise BinanceUsdMDataError(f"Could not load {normalized} USDⓈ-M candles: {exc}") from exc

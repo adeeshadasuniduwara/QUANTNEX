@@ -348,3 +348,19 @@ def test_futures_order_flow_http_451_is_a_provider_error_not_wait(monkeypatch):
     with pytest.raises(engine.BinanceUsdMSignalError, match="HTTP 451") as caught:
         asyncio.run(engine.analyze_usdm_futures_signal("BTCUSDT", "15m", 6))
     assert caught.value.status_code == 451
+
+
+def test_usdm_order_flow_confirmation_rejects_incomplete_trade_id_coverage():
+    snapshot = flow_snapshot(side="BUY")
+    snapshot["trade_flow_60s"]["coverage"] = "INCOMPLETE_TRADE_ID_GAP"
+    result = engine.evaluate_usdm_order_flow_confirmation(snapshot, "BTCUSDT", "BUY")
+    assert result["accepted"] is False
+    assert "provenance is missing or unsupported" in result["reason"]
+
+
+def test_usdm_order_flow_confirmation_rejects_out_of_order_trade_ids():
+    snapshot = flow_snapshot(side="BUY")
+    snapshot["trade_flow_60s"]["coverage"] = "OUT_OF_ORDER_TRADE_ID"
+    result = engine.evaluate_usdm_order_flow_confirmation(snapshot, "BTCUSDT", "BUY")
+    assert result["accepted"] is False
+    assert "provenance is missing or unsupported" in result["reason"]

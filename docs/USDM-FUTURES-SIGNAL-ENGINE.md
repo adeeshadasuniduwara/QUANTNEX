@@ -44,3 +44,16 @@
 - L2 replay requires a same-session REST snapshot, a first diff that bridges that snapshot, and a continuous Futures `pu` chain. A gap, crossed book, conflicting duplicate or interleaved stream-session history invalidates depth metrics until a new session snapshot is bridged.
 - Replay outputs are research diagnostics only (`signal_eligibility=NOT_EVALUATED_REPLAY_ONLY`). They do not feed the live Futures gate in this phase. The live gate still uses its bounded observed 60-second delta plus sequence-valid L2; it does not claim Futures CVD or full-session delta.
 - OHLCV candle volume is never used as aggressor-side volume. L2 is quoted liquidity, not executed bid/ask volume. No order placement or live trading is added.
+
+
+## C37 — live aggTrade continuity and UTC session prefix
+
+The live stream now owns an `AggTradeCvdState` that survives WebSocket reconnects within the manager's stream instance. Binance USDⓈ-M public `/fapi/v1/aggTrades` is used for bounded recovery only:
+
+- Inclusive `fromId` paging; page size at most 1,000, total recovery at most 5,000 IDs/five pages.
+- A shared per-event-loop one-request-per-second throttle plus a shared provider cooldown across all active Futures streams. HTTP 418/429/403/451 blocks subsequent backfill requests until the supplied `Retry-After` deadline expires (or 60 seconds when absent); status and `X-MBX-USED-WEIGHT-1M` remain visible, and there is no immediate retry or host rotation.
+- A UTC-midnight anchor query uses `startTime` only. The first returned ID is an anchor, not proof of complete session delta. Live session delta is populated only when the full anchor-to-stream-head prefix fits the 1,000-trade bootstrap cap and every trade ID and UTC date validates.
+- A trade-ID gap requests the missing range and applies it together with the observed successor. Recovered events are tagged `REST_GAP_BACKFILL` and archived under the active stream session.
+- While a gap or out-of-order ID remains unresolved, the 60-second flow coverage changes from the ordinary observed-window label to an explicit incomplete state. The existing Futures signal gate rejects that state.
+
+The rolling 60-second delta remains an observed stream window, not a proven complete historical window. CVD/session delta are not independent confluence votes and are not used to relax the candle or MARKET cost gates. A session prefix larger than 1,000 trades remains incomplete; an ID gap larger than 5,000 cannot be recovered by this collector. HTTP 451 from the GitHub runner remains a live provider blocker. No COIN-M, LIMIT-fill model, OI integration, live orders or profitability claim is added.

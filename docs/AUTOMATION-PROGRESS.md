@@ -1880,3 +1880,60 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 3. Merge only if all required checks pass and GitHub reports mergeable/current main base; verify main and post-merge CI.
 4. Implement a bounded REST aggTrade gap-backfill collector with explicit UTC session-start anchoring, rate-limit handling and recovery tests.
 5. Validate a retained Futures raw archive and run cost-adjusted chronological OOS/ablation tests before integrating CVD/session delta into live scoring.
+
+
+## Automation Run 10 — C37 bounded USDⓈ-M aggTrade backfill and UTC session anchor (2026-11-30)
+
+**Branch:** `feat/usdm-aggtrade-gap-backfill-c37-20261130`  
+**Base:** `main` at `5c66b34c11bea5846d4d68e4801e5f3b5149dec8` (merged C36)  
+**Status:** implementation pushed for PR/CI validation; no local test run is claimed.
+
+### Repository inspection
+- Verified C36 PR [#329](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/329) merged to main as `5c66b34c11bea5846d4d68e4801e5f3b5149dec8`; main is at that commit.
+- Reviewed open issues/PRs, recent commits, the current Spot and USDⓈ-M signal paths, CVD state machine, raw recorder/replay, capability matrix, smoke workflow and latest scheduled smoke run [#46244079450](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46244079450).
+- The 2026-11-29 live smoke run discovered 1,381 eligible Spot pairs, completed 20/20 rotating Spot candle scans with 20 WAIT and no provider errors, and reported one BTCUSDT Spot Order Flow probe READY (1,000 aggTrades, sequence-valid L2, CVD since stream seed). USDⓈ-M exchangeInfo returned HTTP 451; no Futures live universe scan was completed.
+- C36 replay supports REST_GAP_BACKFILL rows, but the live USDⓈ-M stream did not yet collect missing aggTrade IDs or expose live CVD/session completeness. The existing live Futures gate uses the rolling observed 60-second delta and L2 only.
+
+### C37 changes
+- Add a bounded read-only `/fapi/v1/aggTrades` collector with inclusive `fromId` paging, exact contiguous-ID validation, a 5,000-trade / five-page hard cap and a shared 1-second request interval.
+- Add a UTC-midnight `startTime` probe. The anchor is explicitly labelled anchor-only; full session delta is reported only when the entire prefix to the stream head fits the 1,000-trade bootstrap cap and every ID/date validates.
+- Preserve Binance buyer-is-maker semantics and stamp recovered rows with `REST_GAP_BACKFILL` plus the active stream session ID so the existing recorder/replay can reconstruct them.
+- Preserve HTTP 418/429/403/451 classification, `Retry-After` and `X-MBX-USED-WEIGHT-1M`; do not rotate hosts or retry immediately after rate-limit/provider blocks.
+- Integrate the CVD state into the live USDⓈ-M stream. On an aggTrade ID gap, request only the missing inclusive ID range, apply missing rows plus the observed successor in order, and restore CVD completeness only after recovery.
+- Suppress the rolling trade-flow eligibility marker while a gap or out-of-order trade remains unresolved. The existing signal gate already requires the exact observed-window coverage state, so incomplete flow fails closed. No score threshold, strategy, entry, execution or live-order permission is changed.
+
+### Files changed
+- `backend/app/binance_usdm_order_flow_backfill.py` (new)
+- `backend/app/binance_usdm_order_flow_stream.py`
+- `backend/app/binance_usdm_market_data.py`
+- `backend/tests/test_binance_usdm_order_flow_backfill.py` (new)
+- `backend/tests/test_binance_usdm_order_flow_stream.py`
+- `docs/AUTOMATION-PROGRESS.md`
+- `docs/ORDER-FLOW-ROADMAP.md`
+
+### Validation / limitations
+- Focused collector and stream regression tests are added; GitHub Actions is the executable validation environment because this runtime cannot clone the repository into a local test runner.
+- A 48-hour conservative UTC anchor age bound is used. The collector never attempts unbounded full-session downloads; sessions beyond the 1,000-trade bootstrap cap retain stream-seeded CVD and an explicitly incomplete session delta.
+- Gap recovery is capped at 5,000 missing IDs; a larger gap, incomplete API page, conflicting ID sequence or 418/429/403/451 response leaves the state incomplete and the directional flow gate ineligible.
+- The GitHub runner's HTTP 451 remains a live USDⓈ-M provider blocker. The new tests prove deterministic collector/state behavior only; they do not establish a live Futures stream or predictive improvement.
+- No historical OOS or profitability claim is made. No real orders or private API keys are used.
+
+### Next exact steps
+1. Run focused backfill/stream tests and the full Backend CI matrix on Python 3.12/3.14, compile/schema and Web checks.
+2. Inspect the complete PR diff and fix any CI failures; merge only if all checks pass and the PR is mergeable against current main.
+3. Verify main contains the merge SHA and run post-merge checks.
+4. Add a retained USDⓈ-M archive fixture spanning UTC rollover and more than one reconnect; compare stream CVD/session output with replay arithmetic.
+5. Keep CVD/session delta out of live signal scoring until a reachable public-provider run and matched cost-adjusted OOS/ablation evidence exist.
+
+
+### C37 rate-limit safety supplement — 2026-12-01
+- Extended the per-event-loop Futures REST throttle so HTTP 418/429/403/451 establishes a shared cooldown for every active symbol stream, not only the stream that received the response.
+- Honor the parsed Retry-After deadline globally while retaining the independent one-request-per-second pacing; when no header is supplied, use a conservative 60-second provider cooldown. The original status, Retry-After and used-weight values remain exposed to diagnostics.
+- Added a deterministic cross-symbol test proving a second collector waits for the first collector's Retry-After window. The stream integration tests also cover exact 100 → 102 recovery through REST ID 101 and fail-closed HTTP 429 handling.
+- Fresh Backend CI and Backend + Web CI are required on the latest branch head before merge; no local test run is claimed.
+
+
+### C37 UTC rollover metadata correction — 2026-12-01
+- A further review found the top-level session anchor ID/date could remain from the previous UTC day if a new-day anchor request was blocked or incomplete. The stream now clears the prior anchor ID and updates the displayed UTC session date as soon as contiguous trade state rolls over, including when a recovered gap crosses midnight.
+- Added a deterministic midnight-boundary regression test. The prior session anchor is no longer presented as belonging to the new session; new session delta remains null until a fresh complete prefix is proven.
+- Latest live public smoke evidence is run #18 (2026-11-30): 1,381 eligible Spot pairs discovered, 20/20 rotating Spot candle scans loaded and returned WAIT below 8/10, BTCUSDT Spot Order Flow probe READY, and USDⓈ-M exchangeInfo HTTP 451. No live directional signal or live Futures scan is claimed.

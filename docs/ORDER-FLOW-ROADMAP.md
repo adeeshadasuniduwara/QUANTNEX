@@ -1041,7 +1041,7 @@ This is a cross-component accounting/continuity check, not a predictive-performa
 
 ### C38 first-head PR validation — 2026-12-01
 
-PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) first head `076946f5e9cb556c7af7d8e322f782dad0b710f3` passed Backend CI and Backend/Web CI: Python 3.12, Python 3.14 and Web checks all succeeded. The compare against main was 3 ahead / 0 behind with only the stream integration test and the two progress documents changed. GitHub reported the PR clean and mergeable. The progress note is being updated on the same branch; re-run checks on that final head before merge. No production signal, order-placement or scoring behavior changed.
+PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) first head `076946f5e9cb556c7af7d8e322f782dad0b710f3` passed Backend CI and Backend/Web CI: Python 3.12, Python 3.14 and Web checks all succeeded. The compare against main was 3 ahead / 0 behind with only the stream integration test and the two progress documents changed. GitHub reported the PR clean and mergeable. The documentation-updated final head `4ae849ea06f6f4af6b2793cf484f8a0b6b480b30` also passed Backend CI and Backend/Web CI, then PR #332 was merged and post-merge checks passed (see below). No production signal, order-placement or scoring behavior changed.
 
 
 ### C38 merge and post-merge verification — 2026-12-01

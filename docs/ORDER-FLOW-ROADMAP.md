@@ -1023,3 +1023,10 @@ The USDⓈ-M stream built a valid in-memory L2 book from a REST snapshot and Fut
 - This does not change Futures score calibration, entry choice, fees, order placement or live signal threshold. CVD/session values are provenance/continuity diagnostics, not independently predictive votes.
 - Limits: 48-hour conservative session-anchor age, 1,000-trade session bootstrap cap, 5,000-trade gap recovery cap, bounded page count and a shared 1-second REST request interval. A provider block or oversized gap remains a hard incomplete state.
 - Live USDⓈ-M remains unverified on the GitHub runner because the latest scheduled run returned HTTP 451 at exchangeInfo. COIN-M remains unsupported. No OOS profitability claim is made.
+
+
+## Live smoke checkpoint — 2026-11-30
+- Scheduled run [#18](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46394543182) completed successfully on main commit 5c66b34.
+- Dynamic Spot exchangeInfo discovered 1,381 eligible pairs; 20 rotating Spot pairs loaded and all returned WAIT below the required 8/10 candle-confluence threshold. No live directional signal was generated.
+- The independent BTCUSDT Spot Order Flow probe reached READY with 1,000 observed aggTrades, sequence-valid L2, delta ratio +0.6504, spread 0.001685 bps and depth imbalance +0.02599. CVD remained scoped since the stream seed.
+- USDⓈ-M exchangeInfo returned HTTP 451 from the runner; no Futures live universe scan completed. The workflow's green conclusion is not evidence of Futures availability or signal profitability.

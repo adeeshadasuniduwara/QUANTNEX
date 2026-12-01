@@ -285,3 +285,32 @@ def test_usdm_stream_keeps_trade_flow_ineligible_when_gap_backfill_is_rate_limit
     assert snapshot["last_trade_backfill_error"]["status_code"] == 429
     assert snapshot["last_trade_backfill_error"]["retry_after_seconds"] == 7.0
     assert stream._gap_retry_not_before > time.monotonic()
+
+
+def test_usdm_stream_clears_previous_session_anchor_metadata_on_utc_rollover():
+    from datetime import datetime, timezone
+
+    previous_ms = int(datetime(2026, 11, 30, 23, 59, 59, 900000, tzinfo=timezone.utc).timestamp() * 1000)
+    next_ms = int(datetime(2026, 12, 1, 0, 0, 100000, tzinfo=timezone.utc).timestamp() * 1000)
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    stream.session_anchor_attempted = True
+    stream.session_anchor_status = "COMPLETE_UTC_SESSION_PREFIX"
+    stream.session_start_trade_id = 90
+    stream.session_date_utc = "2026-11-30"
+
+    stream._apply_trade(
+        {"a": 100, "p": "100", "q": "1", "T": previous_ms, "m": False},
+        previous_ms + 1,
+    )
+    stream._apply_trade(
+        {"a": 101, "p": "101", "q": "1", "T": next_ms, "m": False},
+        next_ms + 1,
+    )
+
+    snapshot = stream.snapshot()
+    assert stream.session_anchor_attempted is False
+    assert snapshot["session_anchor_status"] == "UTC_SESSION_ROLLOVER_REANCHOR_PENDING"
+    assert snapshot["session_start_trade_id"] is None
+    assert snapshot["session_date_utc"] == "2026-12-01"
+    assert snapshot["cvd"]["session_delta"] is None
+    assert snapshot["cvd"]["session_delta_coverage_complete"] is False

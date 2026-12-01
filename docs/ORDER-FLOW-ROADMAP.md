@@ -1030,3 +1030,15 @@ The USDⓈ-M stream built a valid in-memory L2 book from a REST snapshot and Fut
 - Dynamic Spot exchangeInfo discovered 1,381 eligible pairs; 20 rotating Spot pairs loaded and all returned WAIT below the required 8/10 candle-confluence threshold. No live directional signal was generated.
 - The independent BTCUSDT Spot Order Flow probe reached READY with 1,000 observed aggTrades, sequence-valid L2, delta ratio +0.6504, spread 0.001685 bps and depth imbalance +0.02599. CVD remained scoped since the stream seed.
 - USDⓈ-M exchangeInfo returned HTTP 451 from the runner; no Futures live universe scan completed. The workflow's green conclusion is not evidence of Futures availability or signal profitability.
+
+
+## C38 — USDⓈ-M stream/replay parity fixture (2026-12-01)
+
+The live Futures stream and offline causal replay now receive a shared deterministic integration fixture on the C38 branch. The fixture starts from a live aggTrade after UTC midnight, proves the session-start anchor and full prefix, then skips an aggregate-trade ID and recovers it through the bounded REST collector. It replays the actual normalized events queued by the stream and compares live CVD/session delta against replay, including final trade ID and continuity. Hand-computed aggressor delta is +2 quantity and quote delta is +210; duplicate handling and both backfill recovery transitions are asserted. The fixture uses a fake HTTP client and fixed UTC clock; it does not connect to Binance or affect live scoring.
+
+This is a cross-component accounting/continuity check, not a predictive-performance result. PR #332 first-head CI and full diff review passed; the final documentation-updated head must pass checks again before merge. USDⓈ-M public runner access remains HTTP 451, COIN-M is unsupported, and Futures LIMIT fills plus cost-adjusted chronological OOS/paper evidence remain outstanding. Do not use CVD/session delta as a predictive vote based only on this parity test.
+
+
+### C38 first-head PR validation — 2026-12-01
+
+PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) first head \`076946f5e9cb556c7af7d8e322f782dad0b710f3\` passed Backend CI and Backend/Web CI: Python 3.12, Python 3.14 and Web checks all succeeded. The compare against main was 3 ahead / 0 behind with only the stream integration test and the two progress documents changed. GitHub reported the PR clean and mergeable. The progress note is being updated on the same branch; re-run checks on that final head before merge. No production signal, order-placement or scoring behavior changed.

@@ -168,6 +168,26 @@ class BinanceUsdmOrderFlowStream:
             "buyer_is_maker": bool(payload["m"]),
         })
 
+    def _queue_session_anchor(self, anchor):
+        """Persist UTC session-start metadata separately from aggTrade rows."""
+        session_date = str(anchor["session_date_utc"])
+        first_trade_id = int(anchor["session_start_trade_id"])
+        first_trade_time_ms = int(anchor["first_trade_time_ms"])
+        received_ms = int(time.time() * 1000)
+        self._queue({
+            "market_type": MARKET_TYPE,
+            "symbol": self.symbol,
+            "event_type": "sessionAnchor",
+            "event_key": f"{self.session_id}:{session_date}",
+            "event_time_ms": first_trade_time_ms,
+            "received_at_ms": received_ms,
+            "source": "REST_SESSION_ANCHOR",
+            "stream_session_id": self.session_id,
+            "sequence_first": first_trade_id,
+            "sequence_last": first_trade_id,
+            "payload": dict(anchor),
+        })
+
     def _apply_trade(self, data, received_ms):
         event = normalize_usdm_agg_trade(self.symbol, data, received_at_ms=received_ms)
         event.update({"source": "WEBSOCKET", "stream_session_id": self.session_id})
@@ -238,6 +258,9 @@ class BinanceUsdmOrderFlowStream:
         if isinstance(anchor, dict):
             self.session_start_trade_id = anchor.get("session_start_trade_id")
             self.session_date_utc = anchor.get("session_date_utc")
+            self._queue_session_anchor(anchor)
+        error = result.get("error")
+        self.last_trade_backfill_error = error if isinstance(error, dict) else None
         if result.get("complete") is not True:
             self.session_anchor_status = str(result.get("reason") or "SESSION_ANCHOR_INCOMPLETE")
             return

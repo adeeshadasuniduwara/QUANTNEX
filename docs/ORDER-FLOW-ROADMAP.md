@@ -1041,4 +1041,11 @@ This is a cross-component accounting/continuity check, not a predictive-performa
 
 ### C38 first-head PR validation — 2026-12-01
 
-PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) first head \`076946f5e9cb556c7af7d8e322f782dad0b710f3\` passed Backend CI and Backend/Web CI: Python 3.12, Python 3.14 and Web checks all succeeded. The compare against main was 3 ahead / 0 behind with only the stream integration test and the two progress documents changed. GitHub reported the PR clean and mergeable. The progress note is being updated on the same branch; re-run checks on that final head before merge. No production signal, order-placement or scoring behavior changed.
+PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) first head `076946f5e9cb556c7af7d8e322f782dad0b710f3` passed Backend CI and Backend/Web CI: Python 3.12, Python 3.14 and Web checks all succeeded. The compare against main was 3 ahead / 0 behind with only the stream integration test and the two progress documents changed. GitHub reported the PR clean and mergeable. The progress note is being updated on the same branch; re-run checks on that final head before merge. No production signal, order-placement or scoring behavior changed.
+
+
+### C38 merge and post-merge verification — 2026-12-01
+
+PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) merged to main as \`bf58163dc2611ae25b296fc235b6b34e859b4891\`. Final PR-head Backend CI [#46596619798](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619798) and Backend/Web CI [#46596619827](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619827) passed. Post-merge Backend CI [#46596886289](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886289), Backend/Web CI [#46596886297](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886297), and Telegram update notification [#46596886231](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886231) passed. The only code change is a deterministic stream/replay parity test; live signal scoring and execution remain unchanged.
+
+Next: extend parity through a second reconnect and UTC rollover; then validate on a reachable USDⓈ-M public provider and a retained raw-event archive. Do not use CVD/session delta as a predictive vote without cost-adjusted, chronological OOS/ablation evidence. HTTP 451, COIN-M, Futures LIMIT fills and raw-event OOS remain explicit limitations.

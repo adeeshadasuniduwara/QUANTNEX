@@ -265,3 +265,32 @@ def test_retry_after_cooldown_is_shared_across_futures_symbols():
         assert [event["payload"]["a"] for event in events] == [2]
 
     asyncio.run(run())
+
+
+def test_session_prefix_preserves_anchor_when_trade_prefix_is_rate_limited():
+    client = FakeClient([
+        FakeResponse([_row(700, stamp=BASE + 100)]),
+        FakeResponse(
+            {"code": -1003, "msg": "Too many requests"},
+            status_code=429,
+            headers={"Retry-After": "9", "X-MBX-USED-WEIGHT-1M": "2390"},
+        ),
+    ])
+    collector = BinanceUsdmAggTradeBackfill(
+        client, "BTCUSDT", SESSION, page_size=2, max_trades=2, max_pages=1
+    )
+
+    result = __import__("asyncio").run(
+        collector.fetch_session_prefix(
+            date(2026, 11, 30), 701, max_session_trades=2,
+            now_ms=BASE + 60_000, received_at_ms=BASE + 60_000,
+        )
+    )
+
+    assert result["complete"] is False
+    assert result["reason"] == "RATE_LIMITED"
+    assert result["anchor"]["session_start_trade_id"] == 700
+    assert result["events"] == []
+    assert result["error"]["status_code"] == 429
+    assert result["error"]["retry_after_seconds"] == 9.0
+    assert len(client.calls) == 2

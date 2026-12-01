@@ -371,3 +371,108 @@ def test_usdm_stream_archives_anchor_even_when_utc_prefix_backfill_is_rate_limit
     assert snapshot["cvd"]["session_delta"] is None
     assert snapshot["cvd"]["session_delta_coverage_complete"] is False
     assert snapshot["last_trade_backfill_error"]["status_code"] == 429
+
+
+def test_usdm_stream_archive_replays_cvd_and_depth_across_reconnect_without_external_anchor():
+    import asyncio
+    import time
+    from datetime import datetime, timezone
+    from app.binance_usdm_order_flow_replay import replay_usdm_order_flow_events
+
+    base = int(datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    session_a = "0123456789abcdef0123456789abcdef"
+    session_b = "abcdef0123456789abcdef0123456789"
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    stream.session_id = session_a
+    stream._apply_snapshot({
+        "lastUpdateId": 100,
+        "bids": [["100", "2"], ["99.9", "1"]],
+        "asks": [["100.1", "3"], ["100.2", "1"]],
+    }, base + 500)
+
+    first_depth = normalize_usdm_depth_update(
+        "BTCUSDT",
+        {"U": 99, "u": 101, "pu": 98, "E": base + 600,
+         "b": [["100", "4"]], "a": []},
+        received_at_ms=base + 601,
+    )
+    stream._apply_depth(first_depth)
+    stream._apply_trade(
+        {"a": 501, "p": "101", "q": "1", "T": base + 2_000, "m": True},
+        base + 2_001,
+    )
+
+    class Response:
+        status_code = 200
+        headers = {}
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        async def get(self, url, params=None):
+            if "startTime" in (params or {}):
+                return Response([{
+                    "a": 500, "p": "100", "q": "2",
+                    "T": base + 1_000, "m": False,
+                }])
+            assert params == {"symbol": "BTCUSDT", "fromId": 500, "limit": 2}
+            return Response([
+                {"a": 500, "p": "100", "q": "2", "T": base + 1_000, "m": False},
+                {"a": 501, "p": "101", "q": "1", "T": base + 2_000, "m": True},
+            ])
+
+    asyncio.run(stream._attempt_utc_session_anchor(Client()))
+
+    # Simulate the stream object's reconnect path: the CVD state survives,
+    # while the depth book and receive-window trades are reinitialized.
+    stream.session_id = session_b
+    stream.sequence_valid = False
+    stream.last_update_id = None
+    stream.bids = {}
+    stream.asks = {}
+    stream.recent_trades.clear()
+    stream.last_trade = None
+    stream.last_trade_at = None
+    reconnect_received = int(time.time() * 1000) + 1_000
+    stream._apply_snapshot({
+        "lastUpdateId": 100,
+        "bids": [["100", "3"], ["99.9", "1"]],
+        "asks": [["100.1", "2"], ["100.2", "1"]],
+    }, reconnect_received)
+    reconnect_depth = normalize_usdm_depth_update(
+        "BTCUSDT",
+        {"U": 99, "u": 101, "pu": 98, "E": reconnect_received + 100,
+         "b": [["100", "5"]], "a": []},
+        received_at_ms=reconnect_received + 101,
+    )
+    stream._apply_depth(reconnect_depth)
+    stream._apply_trade(
+        {"a": 501, "p": "101", "q": "1", "T": base + 2_000, "m": True},
+        reconnect_received + 200,
+    )
+    stream._apply_trade(
+        {"a": 502, "p": "102", "q": "3", "T": base + 3_000, "m": False},
+        reconnect_received + 300,
+    )
+
+    replay = replay_usdm_order_flow_events("BTCUSDT", list(stream.capture_events))
+
+    assert replay["session_anchor_count"] == 1
+    assert replay["cvd_scope"] == "SINCE_UTC_SESSION_START"
+    assert replay["cvd_seed_trade_id"] == 500
+    assert replay["cvd_value"] == pytest.approx(4.0)
+    assert replay["session_delta"] == pytest.approx(4.0)
+    assert replay["session_delta_coverage_complete"] is True
+    assert replay["backfill_recoveries"] == 1
+    assert replay["duplicate_trade_count"] == 2
+    assert replay["stream_session_count"] == 2
+    assert replay["depth_snapshot_count"] == 2
+    assert replay["depth"]["sequence_valid"] is True
+    assert replay["depth"]["last_update_id"] == 101

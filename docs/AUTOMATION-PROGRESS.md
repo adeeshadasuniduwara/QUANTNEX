@@ -1931,3 +1931,9 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 - Honor the parsed Retry-After deadline globally while retaining the independent one-request-per-second pacing; when no header is supplied, use a conservative 60-second provider cooldown. The original status, Retry-After and used-weight values remain exposed to diagnostics.
 - Added a deterministic cross-symbol test proving a second collector waits for the first collector's Retry-After window. The stream integration tests also cover exact 100 → 102 recovery through REST ID 101 and fail-closed HTTP 429 handling.
 - Fresh Backend CI and Backend + Web CI are required on the latest branch head before merge; no local test run is claimed.
+
+
+### C37 UTC rollover metadata correction — 2026-12-01
+- A further review found the top-level session anchor ID/date could remain from the previous UTC day if a new-day anchor request was blocked or incomplete. The stream now clears the prior anchor ID and updates the displayed UTC session date as soon as contiguous trade state rolls over, including when a recovered gap crosses midnight.
+- Added a deterministic midnight-boundary regression test. The prior session anchor is no longer presented as belonging to the new session; new session delta remains null until a fresh complete prefix is proven.
+- Latest live public smoke evidence is run #18 (2026-11-30): 1,381 eligible Spot pairs discovered, 20/20 rotating Spot candle scans loaded and returned WAIT below 8/10, BTCUSDT Spot Order Flow probe READY, and USDⓈ-M exchangeInfo HTTP 451. No live directional signal or live Futures scan is claimed.

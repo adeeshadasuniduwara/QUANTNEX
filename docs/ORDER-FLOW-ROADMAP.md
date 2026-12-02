@@ -1108,3 +1108,16 @@ The CLI:
 Deterministic test fixture expectation: quantity CVD 0, observed quote delta +9, one REST gap recovery, final aggTrade ID 103 across three stream sessions; next-day UTC session delta remains unavailable without a complete second-day anchor. This is replay accounting only, not a valid signal or a predictive-performance result.
 
 No live signal eligibility, scoring, thresholds, exchange discovery, order execution, fees, funding, fills or paper/live permissions change. The CLI does not solve the GitHub runner's USDⓈ-M HTTP 451 restriction, the seven-day archive retention limit or the absence of a coverage-audited historical dataset. The next research step is to synchronize candles, aggTrades and L2 by receive time, identify capture gaps, and only then run cost-adjusted chronological OOS/ablation evaluation.
+
+
+## C41 merge and post-merge verification — 2026-12-02
+
+- PR [#336](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/336) was squash-merged as `638966cd3541602dde1160151f788366b442412a`; `main` was verified at the same SHA.
+- PR-head Backend/Web CI passed 766 tests on Python 3.12 and 3.14 plus Web checks. Post-merge Backend CI passed; post-merge Backend/Web CI passed 766 tests on both Python versions plus Web checks. Telegram Update Notifications completed successfully.
+- This is a replay-operator capability only. It does not connect historical order-flow replay to the live signal engine or establish predictive value.
+
+## C42 — next signal-quality checkpoint
+
+The live Spot scanner already refreshes Binance's full eligible Spot universe dynamically and rotates 20 symbols per 180-second default cycle when Auto Signals is enabled with Telegram connected. At the last verified 1,385-pair count, nominal rotation is about 70 cycles / 3.5 hours plus network and stream warm-up time. Do not raise throughput without rate-limit and latency evidence.
+
+The current `build_signal` historical-candle override is explicitly candle-only unless historical aggressor trades and synchronized L2 are supplied. Therefore C42 must build a receive-time-aligned research dataset that joins closed candles, aggTrades and sequence-valid L2 at the same decision boundary, with capture gaps and stream seeds preserved. Then exercise the full long/short decision path with deterministic replay fixtures and run chronological, cost-adjusted OOS ablations. Keep the default `COMBINED` delta+L2 gate and `LEGACY_RAW` confluence unchanged until measured evidence supports a calibrated alternative. USDⓈ-M remains manual/MARKET-only pending provider reachability and a validated LIMIT fill model; COIN-M remains unsupported.

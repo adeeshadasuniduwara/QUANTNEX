@@ -2119,14 +2119,22 @@ The USDⓈ-M recorder can load retained events by exchange event time, but unlik
 - CLI integration test verifies the database session is closed and the replay JSON is written. All fixture events are synthetic test data and are not presented as live signals.
 
 ### Validation / limitations
-- No local pytest result is claimed in this automation runtime. The PR's Backend CI and Backend/Web CI are the executable test source; require both final-head workflows to pass before merge.
+- No local pytest result is claimed in this automation runtime. PR-head Backend/Web CI [#46837509648](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46837509648) passed 766 tests on Python 3.12 and 3.14 plus Web checks. Backend CI [#46837509578](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46837509578) passed compile and schema tests.
+- C41 merged as PR [#336](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/336), squash commit `638966cd3541602dde1160151f788366b442412a`. Verified `main` points to that exact SHA.
+- Post-merge Backend CI [#46837887790](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46837887790) passed. Post-merge Backend/Web CI [#46837887950](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46837887950) passed 766 tests on Python 3.12 (6 warnings) and 766 on Python 3.14 (166 deprecation warnings); Web syntax checks passed. Telegram Update Notifications [#46837887851](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46837887851) also succeeded.
 - The CLI consumes only the local USDⓈ-M raw archive. It makes no Binance request and cannot resolve the GitHub runner's HTTP 451 restriction.
 - The archive retains seven days only. A non-truncated receive-time window remains `BOUNDED_LOCAL_CAPTURE_NOT_PROVEN_COMPLETE`; no OOS metrics, strategy performance or profitability can be inferred from this CLI.
-- No live signal logic, thresholds, score, symbol discovery, order placement, API key, leverage or paper/live execution permission changes.
+- No live signal logic, thresholds, score, symbol discovery, order placement, API key, leverage or paper/live execution permission changed.
 
-### Exact next steps
-1. Validate this final PR head with Backend CI and Backend/Web CI (Python 3.12 and 3.14 plus Web checks); inspect all failures rather than counting a superficial green summary.
-2. Review the complete five-file diff, ensure no secrets or unrelated changes, verify compare is 0 commits behind and PR is clean/mergeable, then merge only if all required checks pass.
-3. Verify the merge SHA on `main` and inspect post-merge Backend and Backend/Web CI.
-4. Use the CLI against an actual local archive only when the user-run QUANTNEX host has retained events; report observed archive coverage and replay integrity separately from live-provider status.
-5. Next signal-quality phase: build a candle/aggTrade/L2 synchronized, receive-time replay dataset with explicit missing-capture intervals and cost/fill assumptions; only then run chronological walk-forward and method ablations. Keep CVD/session delta diagnostic until incremental OOS value is measured.
+### Current automatic-scan boundary
+- The existing Telegram worker refreshes the complete eligible Binance Spot universe dynamically and rotates through batches of 20; default interval is 180 seconds. Auto Signals must be enabled and the Telegram bot connected. It is not a simultaneous full-universe scan.
+- At the last verified 1,385-pair Spot universe, a nominal full rotation is about 70 batches / 3.5 hours before per-symbol request latency and stream warm-up. The smoke workflow's 20-symbol sample is only a smoke subset.
+- USDⓈ-M remains a separate manual MARKET-only analysis path; its GitHub-runner exchangeInfo request is HTTP 451. COIN-M is unsupported.
+- `build_signal` historical candle override currently reports `NOT_AVAILABLE_CANDLE_ONLY_REPLAY` when no historical aggressor trades and synchronized L2 are supplied. CVD divergence is not the default Spot order-flow vote (default evidence mode is `COMBINED`); raw confluence defaults to `LEGACY_RAW`. No category-balanced/calibrated score or CVD improvement is claimed without ablation evidence.
+
+### Exact next steps — C42
+1. Build a receive-time synchronized Spot research dataset that joins closed candles with archived aggTrades and sequence-valid L2 for the same symbol and decision boundary. Preserve explicit capture gaps, stream seeds, receive times and source provenance; reject incomplete windows rather than filling missing bid/ask or trade-side volume from OHLCV.
+2. Add deterministic end-to-end long/short signal fixtures that pass through the existing signal decision path with real-shaped trade/depth replay snapshots, plus false-sweep, stale-feed, sequence-gap, wide-spread and conflicting-delta veto cases.
+3. Add chronological walk-forward and method ablations with taker/maker fees, spread, slippage and realistic limit non-fill/partial-fill assumptions; compare raw baseline, category-balanced and order-flow variants. Keep CVD/session delta diagnostic until incremental out-of-sample value is measured.
+4. Measure full-universe scan coverage and latency using the existing dynamic Spot discovery and rotating cursor. Do not increase batch/concurrency or weaken quality gates without rate-limit and execution-quality evidence.
+5. Keep USDⓈ-M out of automatic scanning until public provider access is reachable and a validated LIMIT/non-fill model plus full signal contract exists. COIN-M remains unsupported.

@@ -214,6 +214,24 @@ def test_replay_document_requires_both_session_anchor_fields():
             session_start_trade_id=100,
             session_date_utc="not-a-date",
         )
+    with pytest.raises(UsdmArchiveReplayCliError, match="YYYY-MM-DD"):
+        build_replay_document(
+            "BTCUSDT",
+            START_MS,
+            END_MS,
+            _loaded(),
+            session_start_trade_id=100,
+            session_date_utc="20261201",
+        )
+
+
+def test_replay_document_rejects_more_than_maximum_events():
+    rows = _events() * (archive_cli.MAX_REPLAY_EVENTS // 4 + 1)
+    with pytest.raises(UsdmArchiveReplayCliError, match="limited to"):
+        build_replay_document(
+            "BTCUSDT", START_MS, END_MS,
+            _loaded(rows, total_count=len(rows), returned_count=len(rows)),
+        )
 
 
 def test_replay_document_rejects_mixed_market_and_symbol():

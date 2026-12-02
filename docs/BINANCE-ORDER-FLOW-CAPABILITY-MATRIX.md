@@ -67,3 +67,10 @@ The GitHub Actions runner still returns HTTP 451 for USDⓈ-M exchangeInfo, so l
 ## USDⓈ-M archive replay CLI — 2026-12-02
 
 `backend/replay_usdm_order_flow_archive.py` reads the local USDⓈ-M archive using `received_at_ms`, rejects truncated/count-inconsistent windows, and writes normalized events plus replay diagnostics. The query can be non-truncated while exchange capture coverage remains unproven. The CLI is offline/local and cannot verify live provider availability. Replay output remains `NOT_EVALUATED_REPLAY_ONLY`; it is not used by the live signal engine.
+
+
+## C41 merge verification — 2026-12-02
+
+- The local USDⓈ-M receive-time archive replay CLI merged in PR [#336](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/336), commit `638966cd3541602dde1160151f788366b442412a`.
+- Post-merge Backend CI and Backend/Web CI passed; Backend/Web ran 766 tests on Python 3.12 and 766 on Python 3.14, with Web checks passing. Telegram Update Notifications succeeded.
+- This does not change the verified live market-type boundary: Spot automatic scanning is dynamic/rotating, USDⓈ-M live runner discovery remains HTTP 451 and signal entry is MARKET-only, and COIN-M is unsupported.

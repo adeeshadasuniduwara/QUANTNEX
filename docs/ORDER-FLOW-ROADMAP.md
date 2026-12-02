@@ -1058,7 +1058,7 @@ C39 adds a deterministic regression for the remaining multi-session continuity b
 
 The captured normalized events are replayed through the causal USDⓈ-M replay engine. Hand-computed quantity CVD is 0 (+2 -1 +3 -4) and observed quote delta is +9 (+200 -101 +306 -396). The expected final trade ID is 103; symbol-global CVD remains continuous, while new-session delta remains null/incomplete because no complete day-two anchor was proven. The test is deterministic, uses a fixed UTC clock and fake REST responses, and makes no live network request.
 
-This is accounting/continuity evidence only. It does not make CVD/session delta a predictive vote, change the Futures live signal gate, add LIMIT execution, enable orders or demonstrate profitability. PR/CI validation is pending until the C39 branch checks complete.
+This is accounting/continuity evidence only. It does not make CVD/session delta a predictive vote, change the Futures live signal gate, add LIMIT execution, enable orders or demonstrate profitability. The first CI attempt found a separate pre-existing anchor fixture that had aged beyond the collector's 48-hour window; that fixture now pins its UTC clock and uses a session date within the documented window. Final-head CI is pending.
 
 ### Latest live smoke checkpoint — 2026-12-01
 - Scheduled run [#46702672851](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46702672851) completed successfully on main commit `9d8aae9db2dbedbeec930034d88fac50d37e179e`.

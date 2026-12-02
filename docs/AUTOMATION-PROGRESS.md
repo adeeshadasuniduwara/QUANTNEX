@@ -2092,15 +2092,24 @@ The USDⓈ-M recorder can load retained events by exchange event time, but unlik
 
 ## Automation Run 11 — C41 USDⓈ-M receive-time archive replay CLI (2026-12-02)
 
-**Branch:** \`feat/usdm-receive-time-replay-cli-c41-20261202\`  
-**Base:** \`main\` at \`3ddd9ca8af082b35ac240fc18b9319cfdfbeb826\` (C40 merged)  
+**Branch:** `feat/usdm-receive-time-replay-cli-c41-20261202`  
+**Base:** `main` at `3ddd9ca8af082b35ac240fc18b9319cfdfbeb826` (C40 merged)  
 **Objective:** make the newly added receive-time archive query directly usable for deterministic research replay without coupling it to live signal eligibility.
 
+
+### Repository checkpoint
+- Latest `main` is C40 PR [#335](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/335), merge commit `3ddd9ca8af082b35ac240fc18b9319cfdfbeb826`. The fetched `refs/heads/main` points to that SHA.
+- Post-merge Backend CI [#46835424756](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46835424756) and Backend/Web CI [#46835424689](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46835424689) both completed successfully. Backend compile/schema, Python 3.12 and 3.14 test jobs, and Web checks passed; the run summary did not expose an exact post-merge test count.
+- The open-issue search returned no open issues. Open PR search returned #330, #270, #266, #265, #262, #259, #206, #201, #185, #172, #170, #110, #76 and #57. PR #330 is an unrelated updater-cache change whose body explicitly says not to merge until the repository owner approves; it was left untouched. The remaining open PRs are outside this signal/replay phase.
+- Latest scheduled live smoke visible in Actions remains [#46702672851](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46702672851), created 2026-12-01 17:23:58 UTC on older main `9d8aae9db2dbedbeec930034d88fac50d37e179e`. No 2026-12-02 scheduled smoke run appeared in the inspected Actions history.
+- That run discovered 1,385 eligible Spot pairs; its rotating 20/20 candle sample loaded without provider errors and returned WAIT. CKBTRY reached 8/10 candle confluence but no safe MARKET or technically justified LIMIT entry passed execution checks. A separate USDCUSDT Spot probe reached READY with 1,000 aggTrades and sequence-valid L2; CVD was only since state seed. USDⓈ-M exchangeInfo returned HTTP 451, so no live Futures universe scan completed.
+- Current market boundary: Spot has dynamic eligible-pair discovery and analytical MARKET/LIMIT selection; USDⓈ-M has separately filtered dynamic perpetual discovery and a MARKET-only monitor gate, but the GitHub runner provider remains HTTP 451; COIN-M is unsupported. There is still no validated cost-adjusted chronological OOS/paper performance result.
+
 ### Changes
-- Add \`backend/replay_usdm_order_flow_archive.py\`, a local-database-only CLI that loads a bounded USDⓈ-M archive by \`received_at_ms\`, passes the rows to the existing causal replay engine, and writes a reproducible JSON document containing the normalized events and replay diagnostics.
+- Add `backend/replay_usdm_order_flow_archive.py`, a local-database-only CLI that loads a bounded USDⓈ-M archive by `received_at_ms`, passes the rows to the existing causal replay engine, and writes a reproducible JSON document containing the normalized events and replay diagnostics.
 - Require a timezone-aware, ordered receive-time window. Reject an unknown time basis, empty result, malformed/mixed symbol or market type, out-of-window event, count mismatch, or truncated query. The CLI never silently replays only the newest partial subset.
-- Make UTC session anchoring optional but atomic: \`--session-start-trade-id\` and \`--session-date-utc\` must be supplied together. Without them, the replay is only seeded from the first retained trade; full-session delta is not claimed.
-- Keep \`archive_coverage_complete=false\` even when the query is not truncated. A complete local query is not proof that the collector captured every exchange event.
+- Make UTC session anchoring optional but atomic: `--session-start-trade-id` and `--session-date-utc` must be supplied together. Without them, the replay is only seeded from the first retained trade; full-session delta is not claimed.
+- Keep `archive_coverage_complete=false` even when the query is not truncated. A complete local query is not proof that the collector captured every exchange event.
 - Preserve explicit Binance aggTrade aggressor inference, separate L2 quote-depth provenance, stream-session sequence integrity, and replay-only / not-evaluated signal status. No candles, fees, fills or execution model are invented.
 - Write output atomically and refuse to overwrite an existing destination.
 
@@ -2112,12 +2121,12 @@ The USDⓈ-M recorder can load retained events by exchange event time, but unlik
 ### Validation / limitations
 - No local pytest result is claimed in this automation runtime. The PR's Backend CI and Backend/Web CI are the executable test source; require both final-head workflows to pass before merge.
 - The CLI consumes only the local USDⓈ-M raw archive. It makes no Binance request and cannot resolve the GitHub runner's HTTP 451 restriction.
-- The archive retains seven days only. A non-truncated receive-time window remains \`BOUNDED_LOCAL_CAPTURE_NOT_PROVEN_COMPLETE\`; no OOS metrics, strategy performance or profitability can be inferred from this CLI.
+- The archive retains seven days only. A non-truncated receive-time window remains `BOUNDED_LOCAL_CAPTURE_NOT_PROVEN_COMPLETE`; no OOS metrics, strategy performance or profitability can be inferred from this CLI.
 - No live signal logic, thresholds, score, symbol discovery, order placement, API key, leverage or paper/live execution permission changes.
 
 ### Exact next steps
 1. Validate this final PR head with Backend CI and Backend/Web CI (Python 3.12 and 3.14 plus Web checks); inspect all failures rather than counting a superficial green summary.
 2. Review the complete five-file diff, ensure no secrets or unrelated changes, verify compare is 0 commits behind and PR is clean/mergeable, then merge only if all required checks pass.
-3. Verify the merge SHA on \`main\` and inspect post-merge Backend and Backend/Web CI.
+3. Verify the merge SHA on `main` and inspect post-merge Backend and Backend/Web CI.
 4. Use the CLI against an actual local archive only when the user-run QUANTNEX host has retained events; report observed archive coverage and replay integrity separately from live-provider status.
 5. Next signal-quality phase: build a candle/aggTrade/L2 synchronized, receive-time replay dataset with explicit missing-capture intervals and cost/fill assumptions; only then run chronological walk-forward and method ablations. Keep CVD/session delta diagnostic until incremental OOS value is measured.

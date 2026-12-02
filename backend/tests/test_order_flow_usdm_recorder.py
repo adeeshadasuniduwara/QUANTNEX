@@ -197,6 +197,7 @@ def test_usdm_receive_time_archive_replays_late_backfill_across_reconnects_and_u
     stored = record_usdm_market_events(db, events, now=now)
     assert stored["stored"] == 4
     assert stored["duplicates"] == 0
+    assert db.query(OrderFlowMarketEvent).count() == 4
 
     loaded = load_usdm_market_events_by_receive_time(
         db, "BTCUSDT", day_two + 1_000, day_two + 8_000, limit=10

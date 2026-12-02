@@ -276,5 +276,48 @@ class GitHubApiCacheTests(unittest.TestCase):
         self.assertLessEqual(reset_timestamp, now + 910)
 
 
+    def test_cache_write_enforces_entry_cap_and_keeps_newest_entries(self):
+        now = time.time()
+        cache = {
+            f"https://api.github.com/repos/example/project/commits/{index}": {
+                "fetched_at": now - index,
+                "data": {"sha": str(index)},
+            }
+            for index in range(101)
+        }
+        current_url = "https://api.github.com/repos/example/project/commits/current"
+        UPDATER._write_api_cache(
+            cache,
+            current_url,
+            {"fetched_at": now, "data": {"sha": "current"}},
+        )
+        saved = json.loads(self.cache_file.read_text(encoding="utf-8"))
+        self.assertEqual(len(saved), UPDATER.API_CACHE_MAX_ENTRIES)
+        self.assertIn(current_url, saved)
+        self.assertNotIn("https://api.github.com/repos/example/project/commits/100", saved)
+
+    def test_future_dated_cache_is_not_treated_as_fresh(self):
+        url = "https://api.github.com/repos/example/project/commits/main"
+        self.cache_file.write_text(json.dumps({
+            url: {
+                "fetched_at": time.time() + 3600,
+                "data": {"sha": "future"},
+                "etag": '"future-etag"',
+            }
+        }), encoding="utf-8")
+        with patch.object(
+            UPDATER.urllib.request, "urlopen",
+            return_value=FakeResponse(b'{"sha":"fresh"}'),
+        ) as request:
+            self.assertEqual(UPDATER.github_json(url), {"sha": "fresh"})
+            request.assert_called_once()
+
+    def test_non_github_url_is_rejected_before_network_request(self):
+        with patch.object(UPDATER.urllib.request, "urlopen") as request:
+            with self.assertRaisesRegex(ValueError, "Only GitHub REST API URLs"):
+                UPDATER.github_json("https://example.com/repos/example/project")
+            request.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

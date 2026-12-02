@@ -66,4 +66,9 @@ The GitHub Actions runner still returns HTTP 451 for USDⓈ-M exchangeInfo, so l
 
 ## USDⓈ-M archive replay CLI — 2026-12-02
 
-\`backend/replay_usdm_order_flow_archive.py\` reads the local USDⓈ-M archive using \`received_at_ms\`, rejects truncated/count-inconsistent windows, and writes normalized events plus replay diagnostics. The query can be non-truncated while exchange capture coverage remains unproven. The CLI is offline/local and cannot verify live provider availability. Replay output remains \`NOT_EVALUATED_REPLAY_ONLY\`; it is not used by the live signal engine.
+`backend/replay_usdm_order_flow_archive.py` reads the local USDⓈ-M archive using `received_at_ms`, rejects truncated/count-inconsistent windows, and writes normalized events plus replay diagnostics. The query can be non-truncated while exchange capture coverage remains unproven. The CLI is offline/local and cannot verify live provider availability. Replay output remains `NOT_EVALUATED_REPLAY_ONLY`; it is not used by the live signal engine.
+
+
+## USDⓈ-M archive replay CLI — 2026-12-02
+
+`backend/replay_usdm_order_flow_archive.py` reads the local USDⓈ-M archive using `received_at_ms`, rejects truncated/count-inconsistent windows, and writes normalized events plus replay diagnostics. The query can be non-truncated while exchange capture coverage remains unproven. The CLI is offline/local and cannot verify live provider availability. Replay output remains `NOT_EVALUATED_REPLAY_ONLY`; it is not used by the live signal engine.

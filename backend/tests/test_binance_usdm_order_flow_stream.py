@@ -141,12 +141,18 @@ def test_usdm_stream_archives_rest_snapshot_before_depth_diffs_with_session_scop
     assert second["event_key"] == f"{stream.session_id}:100"
 
 
-def test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix():
+def test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix(monkeypatch):
     import asyncio
     from datetime import datetime, timezone
 
-    base = int(datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    from app import binance_usdm_order_flow_backfill as backfill_module
+
+    base = int(datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
     stamp = base + 2_000
+    # Keep this historical-session fixture deterministic and inside the
+    # collector's documented 48-hour public aggTrade anchor window.
+    monkeypatch.setattr(backfill_module.time, "time", lambda: (stamp + 1_000) / 1000)
+    monkeypatch.setattr(backfill_module, "MIN_REQUEST_INTERVAL_SECONDS", 0.0)
     stream = BinanceUsdmOrderFlowStream("BTCUSDT")
     stream._apply_trade(
         {"a": 501, "p": "101", "q": "1", "T": stamp, "m": True},

@@ -1999,7 +1999,7 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 
 **Branch:** `test/usdm-reconnect-rollover-parity-c39-20261202`  
 **Base:** `main` at `9d8aae9db2dbedbeec930034d88fac50d37e179e` (C38 progress verification)  
-**Status:** deterministic regression fixture added; PR/CI validation pending.
+**Status:** PR [#334](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/334) open; test-bearing head `c13f27af8b030eb4df9b7c9dbd654d510127bc02` passed Backend CI and Backend/Web CI on Python 3.12 and 3.14. A documentation-only verification update follows; final-head checks are being rerun.
 
 ### Repository checkpoint
 - Confirmed repository default branch is `main`; current main commit is `9d8aae9db2dbedbeec930034d88fac50d37e179e`.
@@ -2025,14 +2025,18 @@ C38 proves one USDⓈ-M stream-to-replay CVD/session parity path with one REST I
 ### Validation / limitations
 - GitHub Actions on the PR branch is the executable validation source. No local pytest result is claimed because this runtime cannot clone the repository into a local test runner.
 - First PR-head CI exposed a pre-existing time-dependent regression in `test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix`: its hard-coded 2026-11-30 UTC session had aged beyond the collector's documented 48-hour anchor window by 2026-12-02. The new C39 parameterized cases were among the passing tests; the overall suites reported 751 passed / 1 failed on both Python 3.12 and 3.14. The compile/schema and Web checks passed.
-- Fixed that existing fixture by pinning its test clock and request pacing and moving the anchor to 2026-12-01, keeping the fixture deterministic and inside the documented window. Final-head CI must be rerun; do not treat the initial failing run as success.
-- Full diff/security review and final-head CI are pending.
+- Fixed that existing fixture by pinning its test clock and request pacing and moving the anchor to 2026-12-01, keeping the fixture deterministic and inside the documented window.
+- Final test-bearing PR-head Backend CI [#46833676932](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46833676932) passed compile + schema checks and the complete suite: **752 passed** on Python 3.12.
+- Final test-bearing PR-head Backend/Web CI [#46833676930](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46833676930) passed: **752 passed** on Python 3.12, **752 passed** on Python 3.14, Web syntax checks passed, startup preflight and backend compilation passed.
+- Initial failing runs [#46833435085](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46833435085) and [#46833434948](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46833434948) are retained as evidence of the stale-fixture failure and are not counted as successful validation.
+- Reviewed the complete 4-file diff: only the USDⓈ-M stream test and three signal/order-flow progress documents changed; no production signal or order path changed. The diff secret-pattern scan found no AWS access key, private-key block or inline credential pattern. Compare was 7 commits ahead / 0 behind; GitHub reports PR #334 clean and mergeable.
+- A documentation-only verification commit is being added after the passing test-bearing head; rerun PR checks on that final head before merge.
 - The test verifies accounting and continuity only. It does not establish predictive edge, profitability, a live USDⓈ-M provider path, a full historical archive or a cost-adjusted OOS result.
 - HTTP 451 from the GitHub runner, no COIN-M adapter, USDⓈ-M MARKET-only execution assumptions, and the missing retained raw-event OOS archive remain explicit limitations.
 
 ### Next exact steps
-1. Open the C39 PR against current `main`; run focused stream/replay tests and full Backend CI on Python 3.12/3.14 plus compile/schema and Web checks.
-2. Inspect the full PR diff and CI logs; fix any failure before merge. Merge only after all relevant checks pass and the PR is clean/mergeable against the latest main.
-3. Verify the merge commit on main and run post-merge checks.
-4. Next core phase: add a retained two-reconnect UTC-rollover archive fixture and compare the stream's persisted raw events against replay at every checkpoint; separately obtain a reachable USDⓈ-M public-provider run.
+1. Re-run Backend CI and Backend/Web CI on the documentation-only final PR head; require all checks green.
+2. Recheck PR #334 base/head, compare 0 commits behind, clean mergeability and full diff; then squash-merge only if every required check passes.
+3. Verify the merge SHA on `main`, run post-merge Backend and Backend/Web checks, and record their exact results.
+4. Next core phase: add a retained two-reconnect UTC-rollover archive fixture and compare persisted raw events against replay at every checkpoint; separately obtain a reachable USDⓈ-M public-provider run.
 5. Keep CVD/session delta as continuity/provenance evidence, not an independent predictive vote, until matched chronological cost-adjusted OOS/ablation evidence is available.

@@ -1123,19 +1123,19 @@ The live Spot scanner already refreshes Binance's full eligible Spot universe dy
 The current `build_signal` historical-candle override is explicitly candle-only unless historical aggressor trades and synchronized L2 are supplied. Therefore C42 must build a receive-time-aligned research dataset that joins closed candles, aggTrades and sequence-valid L2 at the same decision boundary, with capture gaps and stream seeds preserved. Then exercise the full long/short decision path with deterministic replay fixtures and run chronological, cost-adjusted OOS ablations. Keep the default `COMBINED` delta+L2 gate and `LEGACY_RAW` confluence unchanged until measured evidence supports a calibrated alternative. USDⓈ-M remains manual/MARKET-only pending provider reachability and a validated LIMIT fill model; COIN-M remains unsupported.
 
 
-## Phase C42 — synchronized Spot candle/order-flow replay at the signal boundary (implementation on feature branch)
+## Phase C42 — synchronized Spot candle/order-flow replay at the signal boundary (PR #338 open; CI pending)
 
-Branch: \`feat/spot-synchronized-replay-signal-c42-20261202\`, based on main \`8fd728558bf26389e9371546f3c6977afd529c12\`.
+Branch: `feat/spot-synchronized-replay-signal-c42-20261202`, based on main `8fd728558bf26389e9371546f3c6977afd529c12`.
 
 ### Research join contract
 
-- New module: \`backend/app/signal_research_dataset.py\`.
-- Input is a chronological closed-candle window plus receive-time checkpoints emitted by \`replay_spot_order_flow_events\`; both must refer to the same Binance Spot symbol.
-- For each candle, select only the latest checkpoint whose \`decision_at_ms\` is at or before that candle's close. A later checkpoint is never eligible, even if it is otherwise valid.
-- Require a fresh boundary match (2 seconds default, maximum 5 seconds), matching symbol/market, \`RAW_EVENT_REPLAY\`, \`RECEIVED_AT_MS\`, completed receive-time bucket, contiguous aggTrade state from a stable CVD seed, non-regressing trade IDs, no capture-gap marker, sequence-validated depth, consistent depth update ID, fresh trade/depth event times and explicit Binance buyer-is-maker aggressor provenance.
-- The output explicitly says \`archive_coverage_complete=false\`, \`coverage_is_complete=false\`, and \`session_delta_is_full_session=false\`. It does not infer bid/ask executed volume or CVD from candle volume.
+- New module: `backend/app/signal_research_dataset.py`.
+- Input is a chronological closed-candle window plus receive-time checkpoints emitted by `replay_spot_order_flow_events`; both must refer to the same Binance Spot symbol.
+- For each candle, select only the latest checkpoint whose `decision_at_ms` is at or before that candle's close. A later checkpoint is never eligible, even if it is otherwise valid.
+- Require a fresh boundary match (2 seconds default, maximum 5 seconds), matching symbol/market, `RAW_EVENT_REPLAY`, `RECEIVED_AT_MS`, completed receive-time bucket, contiguous aggTrade state from a stable CVD seed, non-regressing trade IDs, no capture-gap marker, sequence-validated depth, consistent depth update ID, fresh trade/depth event times and explicit Binance buyer-is-maker aggressor provenance.
+- The output explicitly says `archive_coverage_complete=false`, `coverage_is_complete=false`, and `session_delta_is_full_session=false`. It does not infer bid/ask executed volume or CVD from candle volume.
 - The latest snapshot is withheld unless every candle supplied to the join is aligned and the latest candle boundary is fresh at the requested decision time.
-- The normalized replay snapshot can be passed to the existing \`build_signal\` path through \`candles_override\`, \`order_flow_override\` and \`order_flow_mode_override=RAW_EVENT_REPLAY\`. This is a research/test entry point, not the live provider path.
+- The normalized replay snapshot can be passed to the existing `build_signal` path through `candles_override`, `order_flow_override` and `order_flow_mode_override=RAW_EVENT_REPLAY`. This is a research/test entry point, not the live provider path.
 
 ### Deterministic end-to-end evidence being added
 

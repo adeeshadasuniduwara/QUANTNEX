@@ -2142,16 +2142,16 @@ The USDⓈ-M recorder can load retained events by exchange event time, but unlik
 
 ## Automation Run 11 — C42 synchronized Spot candle/order-flow replay into the signal decision path (2026-12-02)
 
-**Branch:** \`feat/spot-synchronized-replay-signal-c42-20261202\`  
-**Base:** \`main\` at \`8fd728558bf26389e9371546f3c6977afd529c12\` (C41 post-merge checkpoint)  
-**Status:** implementation committed to the feature branch; PR/CI validation pending. No merge is authorized until the final PR head passes the relevant checks and the full diff is reviewed.
+**Branch:** `feat/spot-synchronized-replay-signal-c42-20261202`  
+**Base:** `main` at `8fd728558bf26389e9371546f3c6977afd529c12` (C41 post-merge checkpoint)  
+**Status:** PR #338 is open; Backend CI and Backend/Web CI were queued on head `bf69c56cde19e9fc47dfd19e133670d1e256e165`. Merge remains withheld pending final-head checks and full diff review.
 
 ### Repository and workflow inspection
 
-- Fetched the current \`main\` ref and commit metadata. Main is \`8fd728558bf26389e9371546f3c6977afd529c12\`; its commit message records C41 merge and the C42 signal-validation checkpoint.
+- Fetched the current `main` ref and commit metadata. Main is `8fd728558bf26389e9371546f3c6977afd529c12`; its commit message records C41 merge and the C42 signal-validation checkpoint.
 - Open-issue search returned no open issues.
 - Open-PR search returned unrelated work including #330 (its body explicitly says not to merge until the repository owner approves), #270, #266, #265 and older UI/integration PRs. None was changed or merged by this phase.
-- Inspected \`backend/smoke_signal_engine.py\`, \`.github/workflows/live-signal-smoke.yml\`, \`signal_engine.py\`, the Spot raw-event recorder/replay, \`order_flow.py\`, the existing strategy registry and \`test_signal_pipeline_e2e.py\`.
+- Inspected `backend/smoke_signal_engine.py`, `.github/workflows/live-signal-smoke.yml`, `signal_engine.py`, the Spot raw-event recorder/replay, `order_flow.py`, the existing strategy registry and `test_signal_pipeline_e2e.py`.
 - Latest scheduled live smoke available: [run #46702672851](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46702672851), created 2026-12-01 17:23:58 UTC. It discovered 1,385 eligible Spot pairs and scanned a rotating 20-pair sample: 20 WAIT, zero provider/error failures and zero insufficient-history skips. The separate USDCUSDT probe reached READY with 1,000 aggTrades, delta ratio -0.3419, spread 0.09993 bps and depth imbalance -0.3086; its CVD scope was only SINCE_STATE_SEED. USDⓈ-M exchangeInfo returned HTTP 451, so no Futures universe scan completed. This is public-feed health evidence, not proof of signal edge or full-universe coverage.
 
 ### C42 finding
@@ -2160,13 +2160,13 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 
 ### Changes on this branch
 
-- Add \`backend/app/signal_research_dataset.py\` with a research-only candle/checkpoint join.
+- Add `backend/app/signal_research_dataset.py` with a research-only candle/checkpoint join.
 - Require timezone-aware chronological candles with valid OHLC geometry and a regular timeframe; only fully closed candles at or before the decision boundary are considered.
 - Join only to the latest checkpoint at or before candle close. A checkpoint received after candle close is never used. The default boundary tolerance is 2,000 ms and is bounded to 5,000 ms.
 - Validate matching Binance Spot symbol/market, receive-time replay provenance, no raw capture gap, contiguous aggregate-trade state since its explicit seed, non-regressing trade IDs, sequence-validated L2 state, consistent depth update IDs, fresh trade/depth event times, and explicit aggressor-side provenance.
-- Adapt the checkpoint to the existing \`build_signal\` Order Flow contract with \`feed_mode=RAW_EVENT_REPLAY\`. The adapter keeps OHLCV candle volume out of delta and never promotes bounded archive coverage to full-session or complete-exchange coverage.
-- Expose a signal snapshot only when every supplied closed candle joins and the latest candle boundary is fresh relative to \`as_of_ms\`. Missing, stale, future, gap, sequence-invalid or seed-changing observations produce an INCOMPLETE dataset and no latest signal snapshot.
-- Extend \`backend/tests/test_signal_pipeline_e2e.py\` with raw aggTrade/depth replay fixtures that exercise the actual \`build_signal\` path for both BUY and SELL; a contradictory replay delta veto; and negative cases for capture gaps, depth sequence gaps, stale trades, future checkpoints and stale decision boundaries.
+- Adapt the checkpoint to the existing `build_signal` Order Flow contract with `feed_mode=RAW_EVENT_REPLAY`. The adapter keeps OHLCV candle volume out of delta and never promotes bounded archive coverage to full-session or complete-exchange coverage.
+- Expose a signal snapshot only when every supplied closed candle joins and the latest candle boundary is fresh relative to `as_of_ms`. Missing, stale, future, gap, sequence-invalid or seed-changing observations produce an INCOMPLETE dataset and no latest signal snapshot.
+- Extend `backend/tests/test_signal_pipeline_e2e.py` with raw aggTrade/depth replay fixtures that exercise the actual `build_signal` path for both BUY and SELL; a contradictory replay delta veto; and negative cases for capture gaps, depth sequence gaps, stale trades, future checkpoints and stale decision boundaries.
 
 ### Safety and evidence boundary
 
@@ -2178,7 +2178,7 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 
 ### Exact next steps
 
-1. Open the C42 Compare & Pull Request against \`main\` and require Backend CI plus Backend/Web CI on the final head.
+1. Validate open PR [#338](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/338); require Backend CI plus Backend/Web CI on its final head.
 2. Review the complete diff for the adapter's timestamp/provenance gates, no future checkpoint selection, and test coverage; scan for secrets and unrelated files.
 3. Merge only if all required checks pass, the PR is mergeable, and its base is current main; otherwise leave it open and record the blocker.
 4. Verify the merge SHA on main and run post-merge Backend and Backend/Web checks.

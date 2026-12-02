@@ -165,11 +165,17 @@ def _checkpoint_integrity_error(
         best_bid = _finite(book.get("best_bid"), "best bid")
         best_ask = _finite(book.get("best_ask"), "best ask")
         imbalance = _finite(book.get("depth_imbalance"), "depth imbalance")
-        _finite(book.get("spread_bps"), "spread")
-        _finite(book.get("bid_depth_quote"), "bid quote depth")
-        _finite(book.get("ask_depth_quote"), "ask quote depth")
+        spread_bps = _finite(book.get("spread_bps"), "spread")
+        bid_depth_quote = _finite(book.get("bid_depth_quote"), "bid quote depth")
+        ask_depth_quote = _finite(book.get("ask_depth_quote"), "ask quote depth")
+        delta_value = _finite(checkpoint.get("delta"), "aggressor delta")
+        total_volume = buy_volume + sell_volume
+        expected_delta_ratio = delta_value / total_volume if total_volume > 0 else 0.0
         if (
             trade_count < 1 or buy_volume < 0 or sell_volume < 0
+            or abs(delta_value - (buy_volume - sell_volume)) > 1e-8
+            or abs(delta_ratio - expected_delta_ratio) > 1e-6
+            or spread_bps < 0 or bid_depth_quote <= 0 or ask_depth_quote <= 0
             or not -1 <= delta_ratio <= 1 or not -1 <= imbalance <= 1
             or best_bid <= 0 or best_ask <= best_bid
             or book.get("source") != "BINANCE_SPOT_SEQUENCE_VALIDATED_DEPTH_REPLAY"
@@ -289,6 +295,8 @@ def build_spot_signal_research_dataset(
         or not 0 <= alignment_tolerance_ms <= 5_000
     ):
         raise SignalResearchDatasetError("Alignment tolerance must be an integer from 0 to 5,000 ms.")
+    if isinstance(max_trade_age_seconds, bool) or isinstance(max_depth_age_seconds, bool):
+        raise SignalResearchDatasetError("Freshness limits must be numeric, not boolean.")
     try:
         max_trade_age_seconds = float(max_trade_age_seconds)
         max_depth_age_seconds = float(max_depth_age_seconds)

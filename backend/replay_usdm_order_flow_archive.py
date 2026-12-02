@@ -101,6 +101,8 @@ def _normalise_session_anchor(
         raise UsdmArchiveReplayCliError(
             "session date must use YYYY-MM-DD."
         ) from None
+    if isinstance(session_date_utc, str) and parsed_date.isoformat() != session_date_utc:
+        raise UsdmArchiveReplayCliError("session date must use YYYY-MM-DD.")
     return session_start_trade_id, parsed_date
 
 
@@ -145,6 +147,10 @@ def build_replay_document(
     if not isinstance(events, list) or not events:
         raise UsdmArchiveReplayCliError(
             "No retained USDⓈ-M events were found in the requested receive-time window."
+        )
+    if len(events) > MAX_REPLAY_EVENTS:
+        raise UsdmArchiveReplayCliError(
+            f"USDⓈ-M replay is limited to {MAX_REPLAY_EVENTS} events."
         )
     total_count = loaded.get("total_count")
     returned_count = loaded.get("returned_count")

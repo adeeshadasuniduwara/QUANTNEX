@@ -2024,7 +2024,9 @@ C38 proves one USDⓈ-M stream-to-replay CVD/session parity path with one REST I
 
 ### Validation / limitations
 - GitHub Actions on the PR branch is the executable validation source. No local pytest result is claimed because this runtime cannot clone the repository into a local test runner.
-- PR creation, final-head CI and full diff/security review are pending; do not claim this fixture passes until Actions reports it.
+- First PR-head CI exposed a pre-existing time-dependent regression in `test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix`: its hard-coded 2026-11-30 UTC session had aged beyond the collector's documented 48-hour anchor window by 2026-12-02. The new C39 parameterized cases were among the passing tests; the overall suites reported 751 passed / 1 failed on both Python 3.12 and 3.14. The compile/schema and Web checks passed.
+- Fixed that existing fixture by pinning its test clock and request pacing and moving the anchor to 2026-12-01, keeping the fixture deterministic and inside the documented window. Final-head CI must be rerun; do not treat the initial failing run as success.
+- Full diff/security review and final-head CI are pending.
 - The test verifies accounting and continuity only. It does not establish predictive edge, profitability, a live USDⓈ-M provider path, a full historical archive or a cost-adjusted OOS result.
 - HTTP 451 from the GitHub runner, no COIN-M adapter, USDⓈ-M MARKET-only execution assumptions, and the missing retained raw-event OOS archive remain explicit limitations.
 

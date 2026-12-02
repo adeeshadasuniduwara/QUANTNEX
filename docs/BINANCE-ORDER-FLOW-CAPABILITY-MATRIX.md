@@ -19,6 +19,7 @@ This matrix separates observed exchange data from derived metrics and from unsup
 | Open interest | Not applicable | Separate public REST adapter exists; not yet integrated into Futures signal eligibility/scoring | Not implemented |
 | Liquidations | Not applicable | Public forceOrder sample; not total market liquidations | Not implemented |
 | Adaptive MARKET/LIMIT selection | Spot signal path has cost-aware MARKET/LIMIT selection and paper-only references | MARKET-only gate in current phase; no validated LIMIT fill/partial-fill model, so failure returns WAIT | Not implemented |
+| Local causal archive replay | Spot raw-event archive export/replay tooling | Receive-time archive query plus research-only replay CLI; replay is not signal eligibility | Unsupported |
 | Concurrent stream coverage | Bounded on-demand Spot LRU manager | Bounded on-demand Futures LRU manager, max 5 active streams | Unsupported |
 
 ## Provenance and safety rules
@@ -61,3 +62,8 @@ The GitHub Actions runner still returns HTTP 451 for USDⓈ-M exchangeInfo, so l
 - One independent USDCUSDT Spot Order Flow probe reached READY: 1,000 observed aggregate trades, sequence-valid L2, delta ratio -0.3419, spread 0.09993 bps and depth imbalance -0.3086. CVD is scoped since state seed only; this is not proof of full UTC-session coverage.
 - USDⓈ-M `exchangeInfo` returned HTTP 451 from the GitHub runner. No live Futures universe was scanned. This provider restriction is not a WAIT result and does not establish Futures live readiness.
 - The 20-symbol sample is smoke coverage only, not a full-universe scan. A green smoke workflow does not prove profitability or predictive value.
+
+
+## USDⓈ-M archive replay CLI — 2026-12-02
+
+`backend/replay_usdm_order_flow_archive.py` reads the local USDⓈ-M archive using `received_at_ms`, rejects truncated/count-inconsistent windows, and writes normalized events plus replay diagnostics. The query can be non-truncated while exchange capture coverage remains unproven. The CLI is offline/local and cannot verify live provider availability. Replay output remains `NOT_EVALUATED_REPLAY_ONLY`; it is not used by the live signal engine.

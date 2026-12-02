@@ -1083,3 +1083,28 @@ The USDⓈ-M raw recorder previously exposed only an exchange-event-time query. 
 - Replay the loaded archive with an explicit first-day UTC anchor; assert hand-computed quantity CVD 0, quote delta +9, one recovered trade-ID gap, final ID 103 and unavailable new-day session delta without a complete anchor.
 - Truncation and invalid symbol/time/limit arguments are covered. This remains research/archive functionality only; replay is not wired into live signal eligibility.
 - Code-bearing PR-head Backend CI [#46834872902](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834872902) passed compile/schema and 757 tests on Python 3.12. Backend/Web CI [#46834873179](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834873179) passed 757 tests on Python 3.12 and 3.14 plus Web checks. A docs-only final-head update is being rechecked before merge. USDⓈ-M GitHub-runner access remains HTTP 451, COIN-M remains unsupported, and no OOS profitability result is claimed.
+
+
+## C41 — USDⓈ-M receive-time archive replay CLI (2026-12-02)
+
+The C40 recorder change exposed a bounded receive-time query, but there was no supported operator path to replay that local archive. C41 adds a research-only CLI:
+
+```bash
+cd backend
+python replay_usdm_order_flow_archive.py --symbol BTCUSDT \
+  --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z \
+  --output exports/BTCUSDT-usdm-replay.json
+```
+
+Optional UTC session completeness checks require both `--session-start-trade-id` and `--session-date-utc YYYY-MM-DD`. Supplying only one is an error. Without the pair, CVD is seeded from the first retained trade and no full-session delta is asserted.
+
+The CLI:
+- Reads the local USDⓈ-M archive by receive time; it does not connect to Binance or call a live provider.
+- Rejects truncated or count-inconsistent query results, unknown time basis, empty ranges, mixed market/symbol data, out-of-window events and invalid session anchors.
+- Emits the raw normalized events plus replay CVD, aggressor delta, trade-ID integrity/backfill, stream sessions, UTC session-delta completeness and sequence-validated L2 metrics.
+- Always labels archive coverage `BOUNDED_LOCAL_CAPTURE_NOT_PROVEN_COMPLETE`, even when the query itself is not truncated. It does not turn local query completeness into an exchange-capture guarantee.
+- Writes JSON atomically without overwriting an existing path.
+
+Deterministic test fixture expectation: quantity CVD 0, observed quote delta +9, one REST gap recovery, final aggTrade ID 103 across three stream sessions; next-day UTC session delta remains unavailable without a complete second-day anchor. This is replay accounting only, not a valid signal or a predictive-performance result.
+
+No live signal eligibility, scoring, thresholds, exchange discovery, order execution, fees, funding, fills or paper/live permissions change. The CLI does not solve the GitHub runner's USDⓈ-M HTTP 451 restriction, the seven-day archive retention limit or the absence of a coverage-audited historical dataset. The next research step is to synchronize candles, aggTrades and L2 by receive time, identify capture gaps, and only then run cost-adjusted chronological OOS/ablation evaluation.

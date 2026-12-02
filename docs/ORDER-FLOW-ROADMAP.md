@@ -1066,3 +1066,20 @@ This is accounting/continuity evidence only. It does not make CVD/session delta 
 - CKBTRY reached 8/10 candle confluence but remained WAIT because the execution layer found no safe MARKET entry or technically justified LIMIT retracement under spread/liquidity/cost constraints. This is a useful example of the execution veto remaining active rather than forcing a signal.
 - One USDCUSDT Spot Order Flow probe reached READY with 1,000 observed aggTrades and sequence-valid L2: delta ratio -0.3419, spread 0.09993 bps, depth imbalance -0.3086. CVD scope is since state seed, not complete UTC-session coverage.
 - USDⓈ-M exchangeInfo returned HTTP 451 from the GitHub runner; no live Futures universe scan completed. The successful workflow conclusion means the smoke job handled the provider restriction without a fatal job error; it is not evidence of live Futures availability or profitability.
+
+
+
+### C39 merge and post-merge verification — 2026-12-02
+
+PR [#334](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/334) merged to `main` as `fb89487355419bb07750d83051f5c81595f508ca`, and the fetched main branch ref matched that SHA. Final PR-head Backend CI [#46833987087](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46833987087) and Backend/Web CI [#46833986929](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46833986929) passed. Post-merge Backend CI [#46834184139](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834184139), Backend/Web CI [#46834184169](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834184169), and Telegram notification [#46834184266](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834184266) also passed. Both Python versions reported 752 tests passed. C39 changes only deterministic tests and documentation; no signal scoring or execution behavior changed.
+
+
+## C40 — USDⓈ-M receive-time raw archive loader for causal replay (2026-12-02)
+
+The USDⓈ-M raw recorder previously exposed only an exchange-event-time query. That is insufficient for a receive-time replay window containing a late REST gap-backfill row: the row's exchange timestamp may precede the live successor even though the backfill became available later. Spot already has a separate receive-time loader; C40 brings equivalent bounded semantics to the USDⓈ-M archive.
+
+- Add a receive-time query that filters on `received_at_ms`, reports `total_count`, `returned_count` and `truncated`, and returns the newest bounded subset in chronological receive order. The event-time loader remains unchanged.
+- Test persistence into the actual `OrderFlowMarketEvent` table with a late backfill predecessor, a live successor and later events across three stream sessions/UTC rollover.
+- Replay the loaded archive with an explicit first-day UTC anchor; assert hand-computed quantity CVD 0, quote delta +9, one recovered trade-ID gap, final ID 103 and unavailable new-day session delta without a complete anchor.
+- Truncation and invalid symbol/time/limit arguments are covered. This remains research/archive functionality only; replay is not wired into live signal eligibility.
+- Code-bearing PR-head Backend CI [#46834872902](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834872902) passed compile/schema and 757 tests on Python 3.12. Backend/Web CI [#46834873179](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834873179) passed 757 tests on Python 3.12 and 3.14 plus Web checks. A docs-only final-head update is being rechecked before merge. USDⓈ-M GitHub-runner access remains HTTP 451, COIN-M remains unsupported, and no OOS profitability result is claimed.

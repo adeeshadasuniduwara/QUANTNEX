@@ -4,6 +4,7 @@ import json
 import math
 import re
 from datetime import datetime, timedelta, timezone
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from .models import OrderFlowMarketEvent
 
@@ -207,3 +208,59 @@ def load_usdm_market_events(db, symbol, start_ms, end_ms, *, limit=5000):
         "stream_session_id": r.stream_session_id, "sequence_first": r.sequence_first,
         "sequence_last": r.sequence_last, "payload": json.loads(r.payload_json),
     } for r in rows]
+
+
+
+def load_usdm_market_events_by_receive_time(db, symbol, start_ms, end_ms, *, limit=5000):
+    """Load a bounded Futures raw archive in causal receive-time order.
+
+    Late REST gap-backfill rows can have old exchange event timestamps but
+    arrive after the live successor trade. This loader selects by receive time
+    and returns the newest bounded subset in chronological arrival order so
+    the replay engine can reconstruct what the process actually knew.
+    """
+    normalized = str(symbol or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{5,25}", normalized):
+        raise ValueError("A valid USDⓈ-M Futures symbol is required.")
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in (start_ms, end_ms, limit)):
+        raise ValueError("Receive-time range and limit must be integers.")
+    if start_ms <= 0 or end_ms <= start_ms or not 1 <= limit <= 5000:
+        raise ValueError("Use a valid receive-time range and a limit from 1 to 5000.")
+
+    base_query = db.query(OrderFlowMarketEvent).filter(
+        OrderFlowMarketEvent.market_type == MARKET_TYPE,
+        OrderFlowMarketEvent.symbol == normalized,
+        OrderFlowMarketEvent.received_at_ms >= start_ms,
+        OrderFlowMarketEvent.received_at_ms < end_ms,
+    )
+    total_count = int(
+        base_query.with_entities(func.count(OrderFlowMarketEvent.id)).scalar() or 0
+    )
+    rows = base_query.order_by(
+        OrderFlowMarketEvent.received_at_ms.desc(),
+        OrderFlowMarketEvent.id.desc(),
+    ).limit(limit).all()
+    rows.reverse()
+    events = [{
+        "id": row.id,
+        "market_type": row.market_type,
+        "symbol": row.symbol,
+        "event_type": row.event_type,
+        "event_key": row.event_key,
+        "event_time_ms": row.event_time_ms,
+        "received_at_ms": row.received_at_ms,
+        "candle_bucket_ms": row.candle_bucket_ms,
+        "source": row.source,
+        "stream_session_id": row.stream_session_id,
+        "sequence_first": row.sequence_first,
+        "sequence_last": row.sequence_last,
+        "payload": json.loads(row.payload_json),
+    } for row in rows]
+    return {
+        "events": events,
+        "total_count": total_count,
+        "returned_count": len(events),
+        "truncated": total_count > limit,
+        "time_basis": "RECEIVED_AT_MS",
+        "selection": "LATEST_EVENTS_IN_WINDOW_RETURNED_IN_CHRONOLOGICAL_RECEIVE_ORDER",
+    }

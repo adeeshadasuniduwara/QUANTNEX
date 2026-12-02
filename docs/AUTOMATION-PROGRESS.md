@@ -2040,3 +2040,51 @@ C38 proves one USDⓈ-M stream-to-replay CVD/session parity path with one REST I
 3. Verify the merge SHA on `main`, run post-merge Backend and Backend/Web checks, and record their exact results.
 4. Next core phase: add a retained two-reconnect UTC-rollover archive fixture and compare persisted raw events against replay at every checkpoint; separately obtain a reachable USDⓈ-M public-provider run.
 5. Keep CVD/session delta as continuity/provenance evidence, not an independent predictive vote, until matched chronological cost-adjusted OOS/ablation evidence is available.
+
+
+
+## C39 post-merge verification — 2026-12-02
+
+- PR [#334](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/334) squash-merged to `main` as `fb89487355419bb07750d83051f5c81595f508ca`; the main branch ref was fetched and confirmed to point to that exact SHA.
+- Final PR-head checks passed before merge: Backend CI [#46833987087](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46833987087) and Backend/Web CI [#46833986929](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46833986929); both Python versions reported 752 passed, with compile/schema and Web checks successful.
+- Post-merge Backend CI [#46834184139](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834184139) passed compile/schema and 752 tests on Python 3.12.
+- Post-merge Backend/Web CI [#46834184169](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834184169) passed 752 tests on Python 3.12 and 752 on Python 3.14; startup preflight, backend compile and Web checks passed.
+- Post-merge Telegram update notification [#46834184266](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834184266) completed successfully.
+- C39 remains a continuity/accounting validation improvement only. No production signal scoring, order execution, predictive uplift or profitability claim changed.
+
+## Automation Run 11 — C40 USDⓈ-M receive-time archive replay path (2026-12-02)
+
+**Branch:** `feat/usdm-receive-time-archive-loader-c40-20261202`  
+**Base:** `main` at `fb89487355419bb07750d83051f5c81595f508ca` (C39 verified merge)  
+**Status:** PR [#335](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/335) open; code-bearing head `9c73f05d2efdcb262ae1271e0c711a386e5791fe` passed Backend CI and Backend/Web CI on Python 3.12 and 3.14. A documentation-only verification update follows; final-head checks are being rerun.
+
+### C40 finding
+The USDⓈ-M recorder can load retained events by exchange event time, but unlike the Spot raw recorder it has no receive-time archive query. A REST gap-backfill trade may have an earlier exchange timestamp yet arrive after the live successor; selecting only by event time cannot reproduce the information arrival sequence for a bounded replay window. The replay engine itself sorts by `received_at_ms`, so the archive loader must expose that same causal clock.
+
+### Changes
+- Add `load_usdm_market_events_by_receive_time` to the isolated USDⓈ-M recorder. It filters on receive-time bounds, counts the full window, returns the newest bounded subset in chronological receive order and marks truncation explicitly.
+- Keep the existing event-time loader unchanged for event-time research/footprint use.
+- Add an in-memory SQLAlchemy archive fixture that persists four aggregate trades across three stream sessions: a live successor, a late REST gap-backfill predecessor, and two later-session trades across UTC midnight.
+- Load the archive by receive time and replay it with an explicit first-day UTC anchor. Hand-computed quantity CVD is 0 and quote delta is +9; the missing ID is recovered, final ID is 103, and new-day session delta remains unavailable without a proven new anchor.
+- Add bounded newest-window and invalid-argument coverage. No live network calls, signal scoring changes or order placement are introduced.
+
+### Files changed
+- `backend/app/order_flow_usdm_recorder.py` — receive-time bounded loader.
+- `backend/tests/test_order_flow_usdm_recorder.py` — database persistence, late-backfill ordering, replay parity and validation tests.
+- `docs/AUTOMATION-PROGRESS.md` and `docs/ORDER-FLOW-ROADMAP.md` — post-merge C39 evidence and C40 continuation.
+
+### Validation / limitations
+- Final code-bearing PR-head Backend CI [#46834872902](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834872902) passed compile/schema checks and **757 tests** on Python 3.12.
+- Final code-bearing PR-head Backend/Web CI [#46834873179](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834873179) passed **757 tests** on Python 3.12 and **757 tests** on Python 3.14; startup preflight, backend compile and Web checks passed.
+- No initial failing CI run occurred for C40. No local test result is claimed; GitHub Actions is the executable test source.
+- The full diff was reviewed: receive-time query is separate from event-time research loading, newest-window selection is reversed to chronological receive order, truncation is explicit, and the new test persists normalized events before replay. A docs-only final-head commit is being added and must rerun the same CI before merge.
+- The loader provides a bounded causal query; it does not guarantee the requested receive-time window is complete if `truncated=true`, and the caller must reject or explicitly handle truncated archives.
+- USDⓈ-M live runner access remains HTTP 451; COIN-M remains unsupported. The archive still has 7-day retention, and a retained archive with sufficient historical coverage is needed before OOS/ablation evaluation.
+- CVD/session delta remain continuity/provenance diagnostics, not predictive votes. No profitability claim is made.
+
+### Next exact steps
+1. Re-run Backend CI and Backend/Web CI on the documentation-only final PR head; require all checks green.
+2. Recheck PR #335 base/head, compare 0 commits behind, mergeability and full diff/security review.
+3. Merge only after all relevant checks pass; verify merge SHA on `main` and post-merge CI.
+4. Next: connect the receive-time archive loader to a research-only USDⓈ-M replay endpoint/CLI with explicit truncation/coverage status; do not feed replay output into live signal eligibility.
+5. Obtain a reachable public USDⓈ-M provider run and a coverage-audited retained archive before any OOS performance claim.

@@ -1049,3 +1049,20 @@ PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) first head `
 PR [#332](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/332) merged to main as `bf58163dc2611ae25b296fc235b6b34e859b4891`. Final PR-head Backend CI [#46596619798](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619798) and Backend/Web CI [#46596619827](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596619827) passed. Post-merge Backend CI [#46596886289](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886289), Backend/Web CI [#46596886297](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886297), and Telegram update notification [#46596886231](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46596886231) passed. The only code change is a deterministic stream/replay parity test; live signal scoring and execution remain unchanged.
 
 Next: extend parity through a second reconnect and UTC rollover; then validate on a reachable USDⓈ-M public provider and a retained raw-event archive. Do not use CVD/session delta as a predictive vote without cost-adjusted, chronological OOS/ablation evidence. HTTP 451, COIN-M, Futures LIMIT fills and raw-event OOS remain explicit limitations.
+
+
+
+## C39 — USDⓈ-M reconnect and UTC-rollover stream/replay parity (2026-12-02)
+
+C39 adds a deterministic regression for the remaining multi-session continuity boundary. The fixture drives one live stream state through three distinct WebSocket session IDs, completes a first-day UTC session prefix, crosses midnight, then simulates both a rate-limited new-day anchor (HTTP 429 with Retry-After) and an empty new-day anchor response. It reconnects again on the same UTC date to prove that a failed anchor is not retried on every reconnect and that the previous day's anchor is never reused.
+
+The captured normalized events are replayed through the causal USDⓈ-M replay engine. Hand-computed quantity CVD is 0 (+2 -1 +3 -4) and observed quote delta is +9 (+200 -101 +306 -396). The expected final trade ID is 103; symbol-global CVD remains continuous, while new-session delta remains null/incomplete because no complete day-two anchor was proven. The test is deterministic, uses a fixed UTC clock and fake REST responses, and makes no live network request.
+
+This is accounting/continuity evidence only. It does not make CVD/session delta a predictive vote, change the Futures live signal gate, add LIMIT execution, enable orders or demonstrate profitability. PR/CI validation is pending until the C39 branch checks complete.
+
+### Latest live smoke checkpoint — 2026-12-01
+- Scheduled run [#46702672851](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46702672851) completed successfully on main commit `9d8aae9db2dbedbeec930034d88fac50d37e179e`.
+- Binance Spot `exchangeInfo` discovered 1,385 eligible pairs. The rotating 20-pair Spot sample loaded successfully and returned 20 WAIT results; no provider errors or live directional signals were reported.
+- CKBTRY reached 8/10 candle confluence but remained WAIT because the execution layer found no safe MARKET entry or technically justified LIMIT retracement under spread/liquidity/cost constraints. This is a useful example of the execution veto remaining active rather than forcing a signal.
+- One USDCUSDT Spot Order Flow probe reached READY with 1,000 observed aggTrades and sequence-valid L2: delta ratio -0.3419, spread 0.09993 bps, depth imbalance -0.3086. CVD scope is since state seed, not complete UTC-session coverage.
+- USDⓈ-M exchangeInfo returned HTTP 451 from the GitHub runner; no live Futures universe scan completed. The successful workflow conclusion means the smoke job handled the provider restriction without a fatal job error; it is not evidence of live Futures availability or profitability.

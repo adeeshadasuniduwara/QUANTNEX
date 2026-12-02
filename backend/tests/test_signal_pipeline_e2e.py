@@ -776,17 +776,22 @@ def test_live_signal_waits_when_same_minute_recorded_auction_pattern_conflicts(m
 def _raw_replay_signal_events(side: str, boundary_ms: int, price: float):
     bucket_start = boundary_ms - 60_000
     session = "0123456789abcdef0123456789abcdef"
+    tick = "0.01"
+    bid_one = signal_engine.round_price_to_tick(price - 0.01, tick, round_up=False)
+    bid_two = signal_engine.round_price_to_tick(price - 0.02, tick, round_up=False)
+    ask_one = signal_engine.round_price_to_tick(price + 0.01, tick, round_up=True)
+    ask_two = signal_engine.round_price_to_tick(price + 0.02, tick, round_up=True)
     if side == "BUY":
-        bids = [[f"{price - 0.01:.8f}", "20"], [f"{price - 0.02:.8f}", "10"]]
-        asks = [[f"{price + 0.01:.8f}", "2"], [f"{price + 0.02:.8f}", "3"]]
-        diff_bids = [[f"{price - 0.01:.8f}", "22"]]
-        diff_asks = [[f"{price + 0.01:.8f}", "1"]]
+        bids = [[f"{bid_one:.2f}", "2000"], [f"{bid_two:.2f}", "1000"]]
+        asks = [[f"{ask_one:.2f}", "200"], [f"{ask_two:.2f}", "300"]]
+        diff_bids = [[f"{bid_one:.2f}", "2200"]]
+        diff_asks = [[f"{ask_one:.2f}", "100"]]
         trades = [(100, "2", False), (101, "1", False), (102, "0.5", True)]
     else:
-        bids = [[f"{price - 0.01:.8f}", "2"], [f"{price - 0.02:.8f}", "3"]]
-        asks = [[f"{price + 0.01:.8f}", "20"], [f"{price + 0.02:.8f}", "10"]]
-        diff_bids = [[f"{price - 0.01:.8f}", "1"]]
-        diff_asks = [[f"{price + 0.01:.8f}", "22"]]
+        bids = [[f"{bid_one:.2f}", "200"], [f"{bid_two:.2f}", "300"]]
+        asks = [[f"{ask_one:.2f}", "2000"], [f"{ask_two:.2f}", "1000"]]
+        diff_bids = [[f"{bid_one:.2f}", "100"]]
+        diff_asks = [[f"{ask_one:.2f}", "2200"]]
         trades = [(100, "2", True), (101, "1", True), (102, "0.5", False)]
 
     def event(row_id, event_type, source, event_ms, receive_ms, payload):
@@ -832,7 +837,6 @@ def _raw_replay_signal_events(side: str, boundary_ms: int, price: float):
         ))
     return events
 
-
 def _align_replay_candles(rows, interval: str, boundary_ms: int):
     seconds = signal_engine.INTERVAL_SECONDS[interval]
     first_open_ms = boundary_ms - seconds * 1000 * len(rows)
@@ -844,16 +848,17 @@ def _align_replay_candles(rows, interval: str, boundary_ms: int):
     return rows
 
 
-def _replay_execution_context(close: float, as_of: datetime):
+def _replay_execution_context(order_flow_snapshot, as_of: datetime):
+    book = order_flow_snapshot["order_book"]
     return {
-        "best_bid": close - 0.005,
-        "best_ask": close + 0.005,
-        "mid_price": close,
-        "spread_bps": 1.0,
-        "bid_depth_quote": 20_000.0,
-        "ask_depth_quote": 20_000.0,
-        "bid_depth_usd": 20_000.0,
-        "ask_depth_usd": 20_000.0,
+        "best_bid": book["best_bid"],
+        "best_ask": book["best_ask"],
+        "mid_price": book["mid_price"],
+        "spread_bps": book["spread_bps"],
+        "bid_depth_quote": book["bid_depth_quote"],
+        "ask_depth_quote": book["ask_depth_quote"],
+        "bid_depth_usd": book["bid_depth_quote"],
+        "ask_depth_usd": book["ask_depth_quote"],
         "tick_size": "0.01",
         "step_size": "0.001",
         "min_quantity": "0.001",
@@ -878,7 +883,6 @@ def _replay_execution_context(close: float, as_of: datetime):
         "provider": "Historical Binance Spot replay fixture",
         "is_replay": True,
     }
-
 
 @pytest.mark.parametrize(("direction", "expected_delta"), [("BUY", 2.5), ("SELL", -2.5)])
 def test_archived_spot_replay_joins_closed_candle_and_generates_real_pipeline_signal(
@@ -925,13 +929,13 @@ def test_archived_spot_replay_joins_closed_candle_and_generates_real_pipeline_si
         },
         "BTCUSDT",
         candles_override=candles_by_tf,
-        execution_context_override=_replay_execution_context(close, as_of),
+        execution_context_override=_replay_execution_context(dataset["latest_order_flow_snapshot"], as_of),
         order_flow_override=dataset["latest_order_flow_snapshot"],
         order_flow_mode_override="RAW_EVENT_REPLAY",
         replay_as_of=as_of,
     ))
 
-    assert result["status"] == "SIGNAL"
+    assert result["status"] == "SIGNAL", result["message"]
     assert result["provider"] == "Historical Binance Spot replay"
     assert result["generated_at"] == as_of.isoformat()
     assert result["signal"]["side"] == direction
@@ -972,7 +976,7 @@ def test_archived_spot_replay_contradictory_delta_vetoes_directional_signal():
         },
         "BTCUSDT",
         candles_override=candles_by_tf,
-        execution_context_override=_replay_execution_context(close, as_of),
+        execution_context_override=_replay_execution_context(dataset["latest_order_flow_snapshot"], as_of),
         order_flow_override=dataset["latest_order_flow_snapshot"],
         order_flow_mode_override="RAW_EVENT_REPLAY",
         replay_as_of=as_of,

@@ -514,6 +514,12 @@ Automatic, high-quality Binance signals remain the primary objective. Order-flow
 - The current REST depth is one snapshot, not a continuous sequence-validated book. Persistent CVD, reconnect-safe backfill and historical trade/depth replay remain incomplete.
 - The scheduled live smoke runner has not yet been observed succeeding after PR #188's endpoint failover.
 
+### CI feedback and fixture correction
+
+- The first PR head ran 773 backend tests: 770 passed and three new replay end-to-end tests failed. The BUY/SELL fixtures used execution quotes at half-tick prices, so the existing PRICE_FILTER gate correctly rejected the candidate before Order Flow evaluation; the contradictory-flow test then observed no Order Flow filter because that earlier execution veto had already ended the path.
+- The fixtures now derive best bid/ask, mid, spread and quote depth from the same replayed sequence-validated L2 book, with tick-aligned prices and sufficient side-specific depth. This changes only test fixtures; production entry thresholds and safety gates are unchanged.
+- The new PR head is 136d20c590120d0f0b207fb53f928fd408197c0c; Backend CI and Backend/Web CI have been re-queued. The failing first attempt is recorded, not hidden. No merge until the rerun passes.
+
 ### Exact next steps
 
 1. Separately verify a live read-only smoke run on the GitHub runner after the REST failover merge; the latest visible scheduled run is still the 2026-11-16 pre-failover failure.
@@ -2144,7 +2150,7 @@ The USDⓈ-M recorder can load retained events by exchange event time, but unlik
 
 **Branch:** `feat/spot-synchronized-replay-signal-c42-20261202`  
 **Base:** `main` at `8fd728558bf26389e9371546f3c6977afd529c12` (C41 post-merge checkpoint)  
-**Status:** PR #338 is open; Backend CI and Backend/Web CI were queued on head `bf69c56cde19e9fc47dfd19e133670d1e256e165`. Merge remains withheld pending final-head checks and full diff review.
+**Status:** PR #338 remains open. The first CI attempt on head bf69c56cde19e9fc47dfd19e133670d1e256e165 found three failures in the new synthetic end-to-end fixtures; the fixture quotes were corrected to derive from the replayed L2 book and satisfy tick alignment. Rerun on the updated head is pending. Merge remains withheld.
 
 ### Repository and workflow inspection
 

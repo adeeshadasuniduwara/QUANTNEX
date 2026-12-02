@@ -1144,6 +1144,11 @@ Branch: `feat/spot-synchronized-replay-signal-c42-20261202`, based on main `8fd7
 - Negative cases verify contradictory delta veto, raw capture-gap veto, depth sequence-gap veto, stale trade rejection, future-checkpoint exclusion and stale candle-boundary rejection.
 - Fixture results are synthetic test/replay outcomes only. They do not establish a live trade, full-session coverage or strategy performance.
 
+### CI feedback and fixture correction
+
+- The first PR head failed three newly added end-to-end tests (770 other backend tests passed). The test execution context supplied half-tick quotes, which the existing Binance PRICE_FILTER correctly vetoed before Order Flow ran.
+- The fixtures now source bid/ask, mid, spread and side depth from the replayed sequence-validated book and use tick-aligned quotes. Production decision rules are unchanged. CI rerun is pending on the updated PR head.
+
 ### Limitations and next research phase
 
 - The current fixture validates one aligned decision boundary. It is not a multi-day retained archive and is not a chronological walk-forward dataset.

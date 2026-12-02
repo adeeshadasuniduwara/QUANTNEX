@@ -2056,7 +2056,7 @@ C38 proves one USDⓈ-M stream-to-replay CVD/session parity path with one REST I
 
 **Branch:** `feat/usdm-receive-time-archive-loader-c40-20261202`  
 **Base:** `main` at `fb89487355419bb07750d83051f5c81595f508ca` (C39 verified merge)  
-**Status:** receive-time loader and deterministic DB-to-replay test added; PR/CI validation pending.
+**Status:** PR [#335](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/335) open; code-bearing head `9c73f05d2efdcb262ae1271e0c711a386e5791fe` passed Backend CI and Backend/Web CI on Python 3.12 and 3.14. A documentation-only verification update follows; final-head checks are being rerun.
 
 ### C40 finding
 The USDⓈ-M recorder can load retained events by exchange event time, but unlike the Spot raw recorder it has no receive-time archive query. A REST gap-backfill trade may have an earlier exchange timestamp yet arrive after the live successor; selecting only by event time cannot reproduce the information arrival sequence for a bounded replay window. The replay engine itself sorts by `received_at_ms`, so the archive loader must expose that same causal clock.
@@ -2074,14 +2074,17 @@ The USDⓈ-M recorder can load retained events by exchange event time, but unlik
 - `docs/AUTOMATION-PROGRESS.md` and `docs/ORDER-FLOW-ROADMAP.md` — post-merge C39 evidence and C40 continuation.
 
 ### Validation / limitations
-- PR and GitHub Actions validation are pending. No local test result is claimed; CI is the executable test source.
+- Final code-bearing PR-head Backend CI [#46834872902](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834872902) passed compile/schema checks and **757 tests** on Python 3.12.
+- Final code-bearing PR-head Backend/Web CI [#46834873179](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46834873179) passed **757 tests** on Python 3.12 and **757 tests** on Python 3.14; startup preflight, backend compile and Web checks passed.
+- No initial failing CI run occurred for C40. No local test result is claimed; GitHub Actions is the executable test source.
+- The full diff was reviewed: receive-time query is separate from event-time research loading, newest-window selection is reversed to chronological receive order, truncation is explicit, and the new test persists normalized events before replay. A docs-only final-head commit is being added and must rerun the same CI before merge.
 - The loader provides a bounded causal query; it does not guarantee the requested receive-time window is complete if `truncated=true`, and the caller must reject or explicitly handle truncated archives.
 - USDⓈ-M live runner access remains HTTP 451; COIN-M remains unsupported. The archive still has 7-day retention, and a retained archive with sufficient historical coverage is needed before OOS/ablation evaluation.
 - CVD/session delta remain continuity/provenance diagnostics, not predictive votes. No profitability claim is made.
 
 ### Next exact steps
-1. Open C40 PR against current `main`; run recorder/replay tests and full Backend CI on Python 3.12/3.14 plus compile/schema and Web checks.
-2. Review receive-time bounds, deterministic newest-window selection, truncation flag, replay causality, event provenance and full diff/security scan.
-3. Merge only after all relevant checks pass and main remains the PR base; verify merge SHA and post-merge CI.
+1. Re-run Backend CI and Backend/Web CI on the documentation-only final PR head; require all checks green.
+2. Recheck PR #335 base/head, compare 0 commits behind, mergeability and full diff/security review.
+3. Merge only after all relevant checks pass; verify merge SHA on `main` and post-merge CI.
 4. Next: connect the receive-time archive loader to a research-only USDⓈ-M replay endpoint/CLI with explicit truncation/coverage status; do not feed replay output into live signal eligibility.
 5. Obtain a reachable public USDⓈ-M provider run and a coverage-audited retained archive before any OOS performance claim.

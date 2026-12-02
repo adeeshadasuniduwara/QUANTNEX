@@ -141,12 +141,18 @@ def test_usdm_stream_archives_rest_snapshot_before_depth_diffs_with_session_scop
     assert second["event_key"] == f"{stream.session_id}:100"
 
 
-def test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix():
+def test_usdm_stream_rebuilds_cvd_from_a_complete_utc_session_prefix(monkeypatch):
     import asyncio
     from datetime import datetime, timezone
 
-    base = int(datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    from app import binance_usdm_order_flow_backfill as backfill_module
+
+    base = int(datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
     stamp = base + 2_000
+    # Keep this historical-session fixture deterministic and inside the
+    # collector's documented 48-hour public aggTrade anchor window.
+    monkeypatch.setattr(backfill_module.time, "time", lambda: (stamp + 1_000) / 1000)
+    monkeypatch.setattr(backfill_module, "MIN_REQUEST_INTERVAL_SECONDS", 0.0)
     stream = BinanceUsdmOrderFlowStream("BTCUSDT")
     stream._apply_trade(
         {"a": 501, "p": "101", "q": "1", "T": stamp, "m": True},
@@ -415,4 +421,152 @@ def test_usdm_live_stream_cvd_matches_causal_replay_after_session_anchor_and_gap
     assert replay["observed_quote_delta"] == pytest.approx(210.0)
     assert replay["duplicate_trade_count"] == 1
     assert replay["backfill_recoveries"] == 2
+    assert replay["data_provenance"]["ohlcv_volume_used_for_delta"] is False
+
+
+
+@pytest.mark.parametrize(
+    ("new_session_anchor_mode", "expected_anchor_status"),
+    [
+        ("rate_limited", "RATE_LIMITED"),
+        ("empty", "NO_TRADE_AFTER_UTC_SESSION_START"),
+    ],
+)
+def test_usdm_live_stream_reconnect_rollover_matches_replay_and_never_reuses_old_session_anchor(
+    monkeypatch, new_session_anchor_mode, expected_anchor_status
+):
+    """C39: preserve symbol-global CVD across reconnects but fail closed at UTC rollover."""
+    import asyncio
+    from datetime import date, datetime, timezone
+
+    from app import binance_usdm_order_flow_backfill as backfill_module
+    from app.binance_usdm_order_flow_replay import replay_usdm_order_flow_events
+
+    session_one = date(2026, 12, 1)
+    session_two = date(2026, 12, 2)
+    day_one_ms = int(datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    day_two_ms = int(datetime(2026, 12, 2, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    now_ms = day_two_ms + 5_000
+    monkeypatch.setattr(backfill_module.time, "time", lambda: now_ms / 1000)
+    monkeypatch.setattr(backfill_module, "MIN_REQUEST_INTERVAL_SECONDS", 0.0)
+
+    rows = {
+        100: {"a": 100, "p": "100", "q": "2", "T": day_one_ms + 1_000, "m": False},
+        101: {"a": 101, "p": "101", "q": "1", "T": day_one_ms + 86_399_000, "m": True},
+        102: {"a": 102, "p": "102", "q": "3", "T": day_two_ms + 1_000, "m": False},
+        103: {"a": 103, "p": "99", "q": "4", "T": day_two_ms + 2_000, "m": True},
+    }
+
+    class Response:
+        def __init__(self, payload, *, status_code=200, headers=None):
+            self.payload = payload
+            self.status_code = status_code
+            self.headers = headers or {}
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            return None
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        async def get(self, _url, params=None):
+            params = dict(params or {})
+            self.calls.append(params)
+            if params == {"symbol": "BTCUSDT", "startTime": day_one_ms, "limit": 1}:
+                return Response([rows[100]])
+            if params == {"symbol": "BTCUSDT", "fromId": 100, "limit": 2}:
+                return Response([rows[100], rows[101]])
+            if params == {"symbol": "BTCUSDT", "startTime": day_two_ms, "limit": 1}:
+                if new_session_anchor_mode == "rate_limited":
+                    return Response(
+                        None,
+                        status_code=429,
+                        headers={"Retry-After": "7", "X-MBX-USED-WEIGHT-1M": "2390"},
+                    )
+                return Response([])
+            raise AssertionError(f"Unexpected aggTrade request: {params}")
+
+    stream = BinanceUsdmOrderFlowStream("BTCUSDT")
+    client = Client()
+    session_ids = [
+        "0123456789abcdef0123456789abcdef",
+        "abcdef0123456789abcdef0123456789",
+        "fedcba9876543210fedcba9876543210",
+    ]
+
+    async def apply_trade(session_id, trade_id, received_at_ms):
+        # Mirrors the state reset performed by run() after each successful reconnect.
+        stream.session_id = session_id
+        stream.recent_trades.clear()
+        stream.last_trade = None
+        stream.last_trade_at = None
+        stream.last_mark_price = None
+        stream.last_mark_price_at = None
+        stream.recent_liquidations.clear()
+        # A valid depth bootstrap has completed for this simulated stream session.
+        stream.sequence_valid = True
+        await stream._apply_market_event(
+            "aggTrade", rows[trade_id], received_at_ms, client
+        )
+
+    async def scenario():
+        # First stream session: seed from a late-day trade, then prove the complete
+        # UTC-day prefix through the bounded REST anchor and contiguous ID fetch.
+        await apply_trade(session_ids[0], 101, day_two_ms + 2_000)
+        assert stream.session_anchor_status == "COMPLETE_UTC_SESSION_PREFIX"
+        assert stream.session_start_trade_id == 100
+        assert stream.cvd_state.snapshot()["session_delta_coverage_complete"] is True
+
+        # First reconnect crosses UTC midnight. The old session anchor must be
+        # invalidated before the new-day anchor request is attempted.
+        await apply_trade(session_ids[1], 102, day_two_ms + 6_000)
+        assert stream.session_anchor_status == expected_anchor_status
+        assert stream.session_start_trade_id is None
+        assert stream.session_date_utc == session_two.isoformat()
+        assert stream.cvd_state.snapshot()["session_start_trade_id"] is None
+        assert stream.cvd_state.snapshot()["session_delta"] is None
+        assert stream.cvd_state.snapshot()["session_delta_coverage_complete"] is False
+
+        # A second reconnect on the same UTC date must not resurrect the previous
+        # day's anchor or hammer a provider that is blocked / has no anchor row.
+        await apply_trade(session_ids[2], 103, day_two_ms + 7_000)
+        assert stream.session_start_trade_id is None
+        assert stream.session_date_utc == session_two.isoformat()
+        assert stream.session_anchor_status == expected_anchor_status
+        assert stream.cvd_state.snapshot()["session_delta"] is None
+
+    asyncio.run(scenario())
+
+    assert client.calls == [
+        {"symbol": "BTCUSDT", "startTime": day_one_ms, "limit": 1},
+        {"symbol": "BTCUSDT", "fromId": 100, "limit": 2},
+        {"symbol": "BTCUSDT", "startTime": day_two_ms, "limit": 1},
+    ]
+
+    live = stream.cvd_state.snapshot()
+    replay = replay_usdm_order_flow_events(
+        "BTCUSDT",
+        list(stream.capture_events),
+        session_start_trade_id=100,
+        session_date_utc=session_one,
+    )
+
+    # +2 -1 +3 -4 = 0 base quantity; quote delta is +200 -101 +306 -396 = +9.
+    assert live["cvd_value"] == pytest.approx(0.0)
+    assert live["coverage_complete"] is True
+    assert live["session_date_utc"] == session_two.isoformat()
+    assert live["session_delta"] is None
+    assert live["session_delta_coverage_complete"] is False
+    assert replay["cvd_value"] == pytest.approx(live["cvd_value"])
+    assert replay["last_agg_trade_id"] == live["last_agg_trade_id"] == 103
+    assert replay["observed_quote_delta"] == pytest.approx(9.0)
+    assert replay["session_date_utc"] == session_two.isoformat()
+    assert replay["session_delta"] is None
+    assert replay["session_delta_coverage_complete"] is False
+    assert replay["duplicate_trade_count"] == 1
+    assert replay["stream_session_count"] == 3
     assert replay["data_provenance"]["ohlcv_volume_used_for_delta"] is False

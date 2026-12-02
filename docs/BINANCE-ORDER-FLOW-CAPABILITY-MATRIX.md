@@ -51,3 +51,13 @@ The USDⓈ-M stream now maintains a separate aggTrade CVD state. A gap triggers 
 The stream probes the first aggTrade at/after UTC midnight using `startTime` only. The probe is not itself session coverage. Session delta becomes available only if the entire anchor-to-current prefix is retrieved (maximum 1,000 IDs) and every row is contiguous and belongs to the same UTC date. Otherwise the stream reports the anchor status and keeps session delta null. These continuity values are diagnostics, not an added predictive score.
 
 The GitHub Actions runner still returns HTTP 451 for USDⓈ-M exchangeInfo, so live Futures behaviour remains unverified there. C37 backfill now shares provider cooldown across Futures streams and has deterministic recovery/rate-limit tests. Deterministic tests do not replace a reachable public-provider run or cost-adjusted out-of-sample evidence.
+
+
+
+## Latest scheduled smoke observation — 2026-12-01
+
+- Run [#46702672851](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46702672851) completed on main commit `9d8aae9db2dbedbeec930034d88fac50d37e179e`.
+- Spot `exchangeInfo` discovered 1,385 eligible pairs. The 20-symbol rotating Spot candle sample completed 20/20 without provider errors; all 20 returned WAIT below the required 8/10 threshold. CKBTRY reached 8/10 but was still vetoed because no safe MARKET entry or technically justified LIMIT retracement met execution checks.
+- One independent USDCUSDT Spot Order Flow probe reached READY: 1,000 observed aggregate trades, sequence-valid L2, delta ratio -0.3419, spread 0.09993 bps and depth imbalance -0.3086. CVD is scoped since state seed only; this is not proof of full UTC-session coverage.
+- USDⓈ-M `exchangeInfo` returned HTTP 451 from the GitHub runner. No live Futures universe was scanned. This provider restriction is not a WAIT result and does not establish Futures live readiness.
+- The 20-symbol sample is smoke coverage only, not a full-universe scan. A green smoke workflow does not prove profitability or predictive value.

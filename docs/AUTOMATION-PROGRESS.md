@@ -1992,3 +1992,45 @@ Use the documented local export workflow to obtain a bounded Spot raw-event arch
 2. Obtain a reachable USDⓈ-M public-provider run from an application runner; HTTP 451 from the GitHub runner remains a provider restriction, not a Futures WAIT or successful scan.
 3. Obtain a retained, coverage-audited Spot/Futures raw-event archive and run same-fold candle-only, aggressor-only, L2-only and combined cost-adjusted walk-forward/ablation evaluation.
 4. Keep CVD/session delta diagnostic/continuity evidence only until the replay, data coverage and independent OOS results justify a calibrated scoring change. COIN-M and USDⓈ-M LIMIT fill/partial-fill remain unsupported.
+
+
+
+## Automation Run 11 — C39 USDⓈ-M reconnect / UTC-rollover stream-replay parity (2026-12-02)
+
+**Branch:** `test/usdm-reconnect-rollover-parity-c39-20261202`  
+**Base:** `main` at `9d8aae9db2dbedbeec930034d88fac50d37e179e` (C38 progress verification)  
+**Status:** deterministic regression fixture added; PR/CI validation pending.
+
+### Repository checkpoint
+- Confirmed repository default branch is `main`; current main commit is `9d8aae9db2dbedbeec930034d88fac50d37e179e`.
+- Inspected open PRs and issues. No open issue results were returned. PR #330 is an unrelated updater-cache change; its description explicitly says not to merge until the repository owner approves, so it was left untouched. Other open UI/provider PRs remain outside this signal-engine phase.
+- Re-read the USDⓈ-M live stream, bounded aggTrade backfill, CVD state machine, causal replay, capability matrix and smoke workflow.
+- Inspected scheduled live smoke run [#46702672851](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/46702672851), 2026-12-01 17:23:58 UTC. Spot exchangeInfo discovered 1,385 eligible pairs; 20/20 rotating Spot candle scans completed without provider errors and returned WAIT. CKBTRY reached 8/10 candle confluence but correctly remained WAIT because no safe MARKET or technically justified LIMIT entry passed execution checks. One USDCUSDT Spot order-flow probe reached READY (1,000 aggTrades, sequence-valid L2; delta ratio -0.3419, spread 0.09993 bps, depth imbalance -0.3086; CVD is since state seed only). USDⓈ-M exchangeInfo returned HTTP 451, so no live Futures universe scan was completed. A green smoke workflow is not a Futures-provider success or profitability result.
+- Current verified market-type boundary remains: Spot dynamic eligible-pair discovery plus adaptive analytical MARKET/LIMIT; USDⓈ-M separate filtered perpetual discovery and MARKET-only monitor gate behind live aggTrade/L2, but public runner access is HTTP 451; COIN-M unsupported.
+
+### C39 finding / test objective
+C38 proves one USDⓈ-M stream-to-replay CVD/session parity path with one REST ID-gap recovery. The remaining deterministic gap is continuity across more than one WebSocket reconnect when the symbol-global trade stream crosses UTC midnight and the new session-start anchor is rate-limited or returns no trade. The critical invariant is: retain symbol-global CVD across reconnects, but never reuse yesterday's UTC session anchor or present partial new-session delta as complete.
+
+### Change on `test/usdm-reconnect-rollover-parity-c39-20261202`
+- Add a parameterized deterministic integration fixture that drives the actual USDⓈ-M stream through three stream-session IDs (two reconnect boundaries).
+- Complete the first UTC session prefix using a fixed UTC clock and bounded REST anchor/backfill.
+- Cross midnight on the next stream session, then test both a provider HTTP 429/Retry-After block and an empty UTC-start anchor response.
+- Reconnect again on the same UTC date and assert the old anchor remains cleared, session delta remains unavailable, and the collector is not repeatedly called for the same failed anchor.
+- Replay the stream's captured normalized events through `replay_usdm_order_flow_events` and compare CVD, final aggTrade ID, UTC session date and completeness. Hand-computed base CVD is 0 quantity and observed quote delta is +9 quote units.
+- No live provider call is made by the fixture; all HTTP responses are deterministic fakes. No production scoring, order placement or execution permissions change.
+
+### Files changed
+- `backend/tests/test_binance_usdm_order_flow_stream.py` — C39 multi-reconnect/rollover parity regression.
+
+### Validation / limitations
+- GitHub Actions on the PR branch is the executable validation source. No local pytest result is claimed because this runtime cannot clone the repository into a local test runner.
+- PR creation, final-head CI and full diff/security review are pending; do not claim this fixture passes until Actions reports it.
+- The test verifies accounting and continuity only. It does not establish predictive edge, profitability, a live USDⓈ-M provider path, a full historical archive or a cost-adjusted OOS result.
+- HTTP 451 from the GitHub runner, no COIN-M adapter, USDⓈ-M MARKET-only execution assumptions, and the missing retained raw-event OOS archive remain explicit limitations.
+
+### Next exact steps
+1. Open the C39 PR against current `main`; run focused stream/replay tests and full Backend CI on Python 3.12/3.14 plus compile/schema and Web checks.
+2. Inspect the full PR diff and CI logs; fix any failure before merge. Merge only after all relevant checks pass and the PR is clean/mergeable against the latest main.
+3. Verify the merge commit on main and run post-merge checks.
+4. Next core phase: add a retained two-reconnect UTC-rollover archive fixture and compare the stream's persisted raw events against replay at every checkpoint; separately obtain a reachable USDⓈ-M public-provider run.
+5. Keep CVD/session delta as continuity/provenance evidence, not an independent predictive vote, until matched chronological cost-adjusted OOS/ablation evidence is available.

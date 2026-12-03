@@ -2189,3 +2189,13 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 3. Merge only if all required checks pass, the PR is mergeable, and its base is current main; otherwise leave it open and record the blocker.
 4. Verify the merge SHA on main and run post-merge Backend and Backend/Web checks.
 5. Next research step: produce a multi-minute/multi-session receive-time dataset with every expected checkpoint, stable seed and UTC rollover; compare replay-derived signals against the candle-only baseline and order-flow ablations using chronological splits, costs and limit non-fill/partial-fill assumptions. Keep all performance claims withheld until archive coverage and OOS sample size are adequate.
+
+
+## C42 post-merge verification — 2026-12-03
+
+- PR [#338](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/338) was reviewed and squash-merged after all four checks on final head `e8a98eb5845c088e21ab447e63a21020928f62ab` passed: Backend CI (Python 3.12), Backend CI (Python 3.14), Web CI and the repository test workflow.
+- Full PR scope was five intended files: the research dataset join, end-to-end replay tests, this progress log, the Binance Order Flow capability matrix and Order Flow roadmap. No production live scanner, execution permission, strategy threshold or order-placement path was changed. The new module was reviewed for timestamp causality, bounded archive declarations, aggressor provenance and fail-closed behavior.
+- Merge commit: `0656dd2d3f8ccb261f1807c038faac3e5cae24d3`; verified as the current `main` tip immediately after merge, with the expected C41 parent `8fd728558bf26389e9371546f3c6977afd529c12`.
+- Post-merge Backend CI (3.12/3.14), Web CI and test workflow were triggered on the merge commit and were still in progress at this checkpoint. The Telegram update-notification workflow completed successfully. No post-merge test success is claimed yet.
+- Live smoke remains a separate validation requirement. Latest previously documented run is still the 2026-12-01 run #46702672851; the current smoke workflow is a rotating 20-pair sample of dynamically discovered Spot and USDⓈ-M universes, not exhaustive per-run coverage. USDⓈ-M exchangeInfo had returned HTTP 451 on the inspected runner; COIN-M remains unsupported.
+- **Next phase:** extend the replay dataset beyond a single decision boundary into a multi-minute/multi-session archive with expected checkpoint cadence, stable CVD seed and explicit UTC session rollover; quantify coverage and run candle-only/aggressor-only/L2-only/combined chronological OOS ablations with fees, spread, slippage and realistic limit non-fill/partial-fill assumptions. Do not merge dependent work until post-merge checks finish green.

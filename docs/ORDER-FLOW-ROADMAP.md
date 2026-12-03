@@ -1121,3 +1121,37 @@ No live signal eligibility, scoring, thresholds, exchange discovery, order execu
 The live Spot scanner already refreshes Binance's full eligible Spot universe dynamically and rotates 20 symbols per 180-second default cycle when Auto Signals is enabled with Telegram connected. At the last verified 1,385-pair count, nominal rotation is about 70 cycles / 3.5 hours plus network and stream warm-up time. Do not raise throughput without rate-limit and latency evidence.
 
 The current `build_signal` historical-candle override is explicitly candle-only unless historical aggressor trades and synchronized L2 are supplied. Therefore C42 must build a receive-time-aligned research dataset that joins closed candles, aggTrades and sequence-valid L2 at the same decision boundary, with capture gaps and stream seeds preserved. Then exercise the full long/short decision path with deterministic replay fixtures and run chronological, cost-adjusted OOS ablations. Keep the default `COMBINED` delta+L2 gate and `LEGACY_RAW` confluence unchanged until measured evidence supports a calibrated alternative. USDⓈ-M remains manual/MARKET-only pending provider reachability and a validated LIMIT fill model; COIN-M remains unsupported.
+
+
+## Phase C42 — synchronized Spot candle/order-flow replay at the signal boundary (PR #338 open; CI pending)
+
+Branch: `feat/spot-synchronized-replay-signal-c42-20261202`, based on main `8fd728558bf26389e9371546f3c6977afd529c12`.
+
+### Research join contract
+
+- New module: `backend/app/signal_research_dataset.py`.
+- Input is a chronological closed-candle window plus receive-time checkpoints emitted by `replay_spot_order_flow_events`; both must refer to the same Binance Spot symbol.
+- For each candle, select only the latest checkpoint whose `decision_at_ms` is at or before that candle's close. A later checkpoint is never eligible, even if it is otherwise valid.
+- Require a fresh boundary match (2 seconds default, maximum 5 seconds), matching symbol/market, `RAW_EVENT_REPLAY`, `RECEIVED_AT_MS`, completed receive-time bucket, contiguous aggTrade state from a stable CVD seed, non-regressing trade IDs, no capture-gap marker, sequence-validated depth, consistent depth update ID, fresh trade/depth event times and explicit Binance buyer-is-maker aggressor provenance.
+- The output explicitly says `archive_coverage_complete=false`, `coverage_is_complete=false`, and `session_delta_is_full_session=false`. It does not infer bid/ask executed volume or CVD from candle volume.
+- The latest snapshot is withheld unless every candle supplied to the join is aligned and the latest candle boundary is fresh at the requested decision time.
+- The normalized replay snapshot can be passed to the existing `build_signal` path through `candles_override`, `order_flow_override` and `order_flow_mode_override=RAW_EVENT_REPLAY`. This is a research/test entry point, not the live provider path.
+
+### Deterministic end-to-end evidence being added
+
+- Raw-event fixtures use Binance-shaped Spot aggTrade buyer-is-maker flags and a REST depth snapshot bridged by a contiguous diff update.
+- Long and short cases pass replay-derived aggressor delta and sequence-validated depth through the actual signal decision function and verify the full signal/entry payload.
+- Negative cases verify contradictory delta veto, raw capture-gap veto, depth sequence-gap veto, stale trade rejection, future-checkpoint exclusion and stale candle-boundary rejection.
+- Fixture results are synthetic test/replay outcomes only. They do not establish a live trade, full-session coverage or strategy performance.
+
+### CI feedback and fixture correction
+
+- The first PR head failed three newly added end-to-end tests (770 other backend tests passed). The test execution context supplied half-tick quotes, which the existing Binance PRICE_FILTER correctly vetoed before Order Flow ran.
+- The fixtures now source bid/ask, mid, spread and side depth from the replayed sequence-validated book and use tick-aligned quotes. Production decision rules are unchanged. CI rerun is pending on the updated PR head.
+
+### Limitations and next research phase
+
+- The current fixture validates one aligned decision boundary. It is not a multi-day retained archive and is not a chronological walk-forward dataset.
+- The live Spot collector still has bounded stream/archive retention and cannot prove complete exchange capture. The signal gate continues to require the live stream's own freshness and sequence gates.
+- USDⓈ-M public exchangeInfo remains HTTP 451 on the inspected GitHub runner; its separate signal path remains MARKET-only pending validated LIMIT fill modelling. COIN-M is unsupported.
+- Next: build a multi-minute/multi-session archive dataset with stable receive-time checkpoints and explicit UTC rollover; measure full-window coverage; run candle-only, aggressor-only, L2-only and combined ablations with fees, spread, slippage and limit non-fill/partial-fill assumptions. Do not claim predictive uplift until chronological out-of-sample results support it.

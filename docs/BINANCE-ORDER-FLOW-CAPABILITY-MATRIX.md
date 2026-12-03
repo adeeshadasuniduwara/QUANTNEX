@@ -74,3 +74,13 @@ The GitHub Actions runner still returns HTTP 451 for USDⓈ-M exchangeInfo, so l
 - The local USDⓈ-M receive-time archive replay CLI merged in PR [#336](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/336), commit `638966cd3541602dde1160151f788366b442412a`.
 - Post-merge Backend CI and Backend/Web CI passed; Backend/Web ran 766 tests on Python 3.12 and 766 on Python 3.14, with Web checks passing. Telegram Update Notifications succeeded.
 - This does not change the verified live market-type boundary: Spot automatic scanning is dynamic/rotating, USDⓈ-M live runner discovery remains HTTP 451 and signal entry is MARKET-only, and COIN-M is unsupported.
+
+
+## Research-only synchronized signal replay join — C42
+
+The Spot raw-event replay checkpoints can now be joined to supplied closed candles through `backend/app/signal_research_dataset.py`.
+
+- **Verified by code/tests when CI passes:** exact symbol/market match; receive-time decision clock; latest checkpoint at or before candle close; no future checkpoint leakage; configurable boundary tolerance; stable CVD seed; contiguous aggregate-trade IDs; sequence-validated depth; freshness and provenance gates; no candle-volume substitution.
+- **Signal-path integration:** normalized research snapshot is accepted by the existing Spot `build_signal` override path with an explicit `RAW_EVENT_REPLAY` data mode. It does not replace the live WebSocket manager.
+- **Coverage boundary:** `archive_coverage_complete=false`; a bounded capture is not proof that all exchange events were retained. CVD is since capture seed, not full history. UTC session delta is only available when its separate session-start anchor is proven.
+- **Not established:** a live replay signal, full-session footprint, complete historical archive, cost-adjusted OOS edge, win-rate improvement or profitability. USDⓈ-M and COIN-M capabilities are unchanged.

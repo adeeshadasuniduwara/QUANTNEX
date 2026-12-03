@@ -10,6 +10,8 @@ from sqlalchemy.pool import StaticPool
 from app import signal_engine, telegram_worker
 from app.database import Base
 from app.models import User
+from app.order_flow_replay import replay_spot_order_flow_events
+from app.signal_research_dataset import build_spot_signal_research_dataset
 
 
 
@@ -769,3 +771,309 @@ def test_live_signal_waits_when_same_minute_recorded_auction_pattern_conflicts(m
     assert result["order_flow"]["auction_patterns"]["status"] == "SELL_ABSORPTION"
     assert "conflicts with BUY" in result["message"]
 
+
+
+def _raw_replay_signal_events(side: str, boundary_ms: int, price: float):
+    bucket_start = boundary_ms - 60_000
+    session = "0123456789abcdef0123456789abcdef"
+    tick = "0.01"
+    bid_one = signal_engine.round_price_to_tick(price - 0.01, tick, round_up=False)
+    bid_two = signal_engine.round_price_to_tick(price - 0.02, tick, round_up=False)
+    ask_one = signal_engine.round_price_to_tick(price + 0.01, tick, round_up=True)
+    ask_two = signal_engine.round_price_to_tick(price + 0.02, tick, round_up=True)
+    if side == "BUY":
+        bids = [[f"{bid_one:.2f}", "2000"], [f"{bid_two:.2f}", "1000"]]
+        asks = [[f"{ask_one:.2f}", "200"], [f"{ask_two:.2f}", "300"]]
+        diff_bids = [[f"{bid_one:.2f}", "2200"]]
+        diff_asks = [[f"{ask_one:.2f}", "100"]]
+        trades = [(100, "2", False), (101, "1", False), (102, "0.5", True)]
+    else:
+        bids = [[f"{bid_one:.2f}", "200"], [f"{bid_two:.2f}", "300"]]
+        asks = [[f"{ask_one:.2f}", "2000"], [f"{ask_two:.2f}", "1000"]]
+        diff_bids = [[f"{bid_one:.2f}", "100"]]
+        diff_asks = [[f"{ask_one:.2f}", "2200"]]
+        trades = [(100, "2", True), (101, "1", True), (102, "0.5", False)]
+
+    def event(row_id, event_type, source, event_ms, receive_ms, payload):
+        if event_type == "aggTrade":
+            event_key = str(payload["a"])
+        elif event_type == "depthUpdate":
+            event_key = str(payload["u"])
+        else:
+            event_key = str(payload["lastUpdateId"])
+        return {
+            "id": row_id,
+            "market_type": "BINANCE_SPOT",
+            "symbol": "BTCUSDT",
+            "event_type": event_type,
+            "event_key": event_key,
+            "event_time_ms": event_ms,
+            "received_at_ms": receive_ms,
+            "source": source,
+            "stream_session_id": session,
+            "payload": payload,
+        }
+
+    events = [
+        event(
+            1, "depthSnapshot", "REST_BOOTSTRAP",
+            bucket_start + 100, bucket_start + 110,
+            {"lastUpdateId": 500, "bids": bids, "asks": asks},
+        ),
+        event(
+            2, "depthUpdate", "WEBSOCKET_BUFFER",
+            bucket_start + 57_000, bucket_start + 57_010,
+            {"U": 501, "u": 501, "E": bucket_start + 57_000, "b": diff_bids, "a": diff_asks},
+        ),
+    ]
+    for row_id, (trade_id, quantity, buyer_is_maker) in enumerate(trades, start=3):
+        stamp = bucket_start + 58_000 + (row_id - 3) * 500
+        events.append(event(
+            row_id, "aggTrade", "WEBSOCKET", stamp, stamp + 20,
+            {
+                "a": trade_id, "p": f"{price:.8f}", "q": quantity,
+                "T": stamp, "m": buyer_is_maker,
+            },
+        ))
+    return events
+
+def _align_replay_candles(rows, interval: str, boundary_ms: int):
+    seconds = signal_engine.INTERVAL_SECONDS[interval]
+    first_open_ms = boundary_ms - seconds * 1000 * len(rows)
+    for index, row in enumerate(rows):
+        row["time"] = datetime.fromtimestamp(
+            (first_open_ms + index * seconds * 1000) / 1000,
+            timezone.utc,
+        ).isoformat()
+    return rows
+
+
+def _replay_execution_context(order_flow_snapshot, as_of: datetime):
+    book = order_flow_snapshot["order_book"]
+    return {
+        "best_bid": book["best_bid"],
+        "best_ask": book["best_ask"],
+        "mid_price": book["mid_price"],
+        "spread_bps": book["spread_bps"],
+        "bid_depth_quote": book["bid_depth_quote"],
+        "ask_depth_quote": book["ask_depth_quote"],
+        "bid_depth_usd": book["bid_depth_quote"],
+        "ask_depth_usd": book["ask_depth_quote"],
+        "tick_size": "0.01",
+        "step_size": "0.001",
+        "min_quantity": "0.001",
+        "min_notional": "5",
+        "order_types": ["LIMIT", "MARKET"],
+        "limit_order_constraints_valid": True,
+        "market_order_constraints_valid": True,
+        "price_filter": {
+            "tick_size": "0.01",
+            "min_price": "0.01",
+            "max_price": "100000000",
+        },
+        "limit_lot_size": {"step_size": "0.001", "min_quantity": "0.001"},
+        "market_lot_size": {"step_size": "0.001", "min_quantity": "0.001"},
+        "market_lot_size_effective": {"step_size": "0.001", "min_quantity": "0.001"},
+        "notional_filter": {"min_notional": "5"},
+        "quote_asset": "USDT",
+        "quote_asset_usd_rate": 1.0,
+        "quote_asset_usd_rate_source": "TEST_FIXTURE_ASSUMPTION",
+        "quote_order_qty_market_allowed": False,
+        "observed_at": as_of.isoformat(),
+        "provider": "Historical Binance Spot replay fixture",
+        "is_replay": True,
+    }
+
+@pytest.mark.parametrize(("direction", "expected_delta"), [("BUY", 2.5), ("SELL", -2.5)])
+def test_archived_spot_replay_joins_closed_candle_and_generates_real_pipeline_signal(
+    direction, expected_delta
+):
+    boundary_ms = (
+        int(datetime.now(timezone.utc).timestamp() * 1000) // 300_000
+    ) * 300_000
+    as_of = datetime.fromtimestamp(boundary_ms / 1000, timezone.utc)
+    candles_by_tf = {
+        tf: _align_replay_candles(_synthetic_setup(direction, interval, as_of), interval, boundary_ms)
+        for tf, interval in {
+            "60": "1h", "30": "30min", "15": "15min", "5": "5min", "1": "1min",
+        }.items()
+    }
+    close = candles_by_tf["5"][-1]["close"]
+    events = _raw_replay_signal_events(direction, boundary_ms, close)
+    checkpoints = replay_spot_order_flow_events(
+        events, "BTCUSDT", now=as_of, interval_ms=60_000
+    )
+    dataset = build_spot_signal_research_dataset(
+        [candles_by_tf["5"][-1]],
+        checkpoints,
+        "BTCUSDT",
+        300,
+        as_of_ms=boundary_ms,
+    )
+
+    assert len(checkpoints) == 1
+    assert checkpoints[0]["eligible_for_order_flow_replay"] is True
+    assert checkpoints[0]["delta"] == pytest.approx(expected_delta)
+    assert dataset["status"] == "READY"
+    assert dataset["aligned_candle_count"] == 1
+    assert dataset["archive_coverage_complete"] is False
+    assert dataset["latest_order_flow_snapshot"]["feed_mode"] == "RAW_EVENT_REPLAY"
+    assert dataset["latest_order_flow_snapshot"]["data_provenance"]["candle_volume_used"] is False
+
+    result = asyncio.run(signal_engine.build_signal(
+        {
+            "primary": "5",
+            "trend": "60",
+            "enabled": ["60", "30", "15", "5", "1"],
+            "min_score": 8,
+        },
+        "BTCUSDT",
+        candles_override=candles_by_tf,
+        execution_context_override=_replay_execution_context(dataset["latest_order_flow_snapshot"], as_of),
+        order_flow_override=dataset["latest_order_flow_snapshot"],
+        order_flow_mode_override="RAW_EVENT_REPLAY",
+        replay_as_of=as_of,
+    ))
+
+    assert result["status"] == "SIGNAL", result["message"]
+    assert result["provider"] == "Historical Binance Spot replay"
+    assert result["generated_at"] == as_of.isoformat()
+    assert result["signal"]["side"] == direction
+    assert result["signal"]["market_type"] == "BINANCE_SPOT"
+    assert result["signal"]["entry_type"] == "MARKET"
+    assert result["signal"]["order_flow"]["status"] == "CONFIRMED"
+    assert result["signal"]["order_flow"]["data_mode"] == "RAW_EVENT_REPLAY"
+    assert result["signal"]["order_flow"]["feed_mode"] == "RAW_EVENT_REPLAY"
+    assert result["signal"]["order_flow"]["data_provenance"]["candle_volume_used"] is False
+    assert result["signal"]["entry_selection_evidence"]["status"] == "MARKET_FLOW_ALIGNED"
+    assert result["signal"]["execution_quality"]["data_mode"] == "HISTORICAL_REPLAY_ASSUMED"
+
+
+def test_archived_spot_replay_contradictory_delta_vetoes_directional_signal():
+    boundary_ms = (
+        int(datetime.now(timezone.utc).timestamp() * 1000) // 300_000
+    ) * 300_000
+    as_of = datetime.fromtimestamp(boundary_ms / 1000, timezone.utc)
+    candles_by_tf = {
+        tf: _align_replay_candles(_synthetic_setup("BUY", interval, as_of), interval, boundary_ms)
+        for tf, interval in {
+            "60": "1h", "30": "30min", "15": "15min", "5": "5min", "1": "1min",
+        }.items()
+    }
+    close = candles_by_tf["5"][-1]["close"]
+    checkpoints = replay_spot_order_flow_events(
+        _raw_replay_signal_events("SELL", boundary_ms, close),
+        "BTCUSDT",
+        now=as_of,
+    )
+    dataset = build_spot_signal_research_dataset(
+        [candles_by_tf["5"][-1]], checkpoints, "BTCUSDT", 300, as_of_ms=boundary_ms
+    )
+    result = asyncio.run(signal_engine.build_signal(
+        {
+            "primary": "5", "trend": "60",
+            "enabled": ["60", "30", "15", "5", "1"], "min_score": 8,
+        },
+        "BTCUSDT",
+        candles_override=candles_by_tf,
+        execution_context_override=_replay_execution_context(dataset["latest_order_flow_snapshot"], as_of),
+        order_flow_override=dataset["latest_order_flow_snapshot"],
+        order_flow_mode_override="RAW_EVENT_REPLAY",
+        replay_as_of=as_of,
+    ))
+
+    assert result["status"] == "WAIT"
+    assert result["signal"] is None
+    assert result["quality_filters"]["order_flow_confirmation"] is False
+    assert result["order_flow"]["status"] == "CONTRADICTED"
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected_reason"),
+    [
+        ("capture_gap", "CAPTURE_GAP_DETECTED"),
+        ("depth_sequence_gap", "DEPTH_SEQUENCE_UNVALIDATED"),
+        ("stale_events", "TRADE_STALE"),
+    ],
+)
+def test_synchronized_research_dataset_rejects_incomplete_order_flow_archives(
+    failure, expected_reason
+):
+    boundary_ms = (
+        int(datetime.now(timezone.utc).timestamp() * 1000) // 300_000
+    ) * 300_000
+    as_of = datetime.fromtimestamp(boundary_ms / 1000, timezone.utc)
+    candle = _align_replay_candles(
+        _synthetic_setup("BUY", "5min", as_of), "5min", boundary_ms
+    )[-1]
+    events = _raw_replay_signal_events("BUY", boundary_ms, candle["close"])
+    if failure == "capture_gap":
+        bucket_start = boundary_ms - 60_000
+        events.append({
+            "id": 6,
+            "market_type": "BINANCE_SPOT",
+            "symbol": "BTCUSDT",
+            "event_type": "captureGap",
+            "event_key": "abcdef0123456789abcdef0123456789",
+            "event_time_ms": bucket_start + 59_500,
+            "received_at_ms": bucket_start + 59_510,
+            "source": "WEBSOCKET",
+            "stream_session_id": "0123456789abcdef0123456789abcdef",
+            "payload": {
+                "gap_id": "abcdef0123456789abcdef0123456789",
+                "reason": "RAW_CAPTURE_QUEUE_OVERFLOW",
+            },
+        })
+    elif failure == "depth_sequence_gap":
+        events[1]["payload"]["U"] = 502
+        events[1]["payload"]["u"] = 502
+    else:
+        for event in events:
+            event["event_time_ms"] -= 30_000
+            if event["event_type"] == "aggTrade":
+                event["payload"]["T"] -= 30_000
+            elif event["event_type"] == "depthUpdate":
+                event["payload"]["E"] -= 30_000
+
+    checkpoints = replay_spot_order_flow_events(events, "BTCUSDT", now=as_of)
+    dataset = build_spot_signal_research_dataset(
+        [candle], checkpoints, "BTCUSDT", 300, as_of_ms=boundary_ms
+    )
+
+    assert dataset["status"] == "INCOMPLETE"
+    assert dataset["latest_order_flow_snapshot"] is None
+    assert dataset["observations"][-1]["status"] == "INELIGIBLE_ORDER_FLOW_CHECKPOINT"
+    assert dataset["observations"][-1]["reason"] == expected_reason
+
+
+def test_synchronized_research_dataset_never_uses_future_checkpoint_or_stale_boundary():
+    boundary_ms = (
+        int(datetime.now(timezone.utc).timestamp() * 1000) // 300_000
+    ) * 300_000
+    as_of = datetime.fromtimestamp(boundary_ms / 1000, timezone.utc)
+    candle = _align_replay_candles(
+        _synthetic_setup("BUY", "5min", as_of), "5min", boundary_ms
+    )[-1]
+    checkpoints = replay_spot_order_flow_events(
+        _raw_replay_signal_events("BUY", boundary_ms, candle["close"]),
+        "BTCUSDT",
+        now=as_of,
+    )
+    future = dict(checkpoints[0])
+    future["decision_at_ms"] += 1_000
+    future["decision_at"] = datetime.fromtimestamp(
+        future["decision_at_ms"] / 1000, timezone.utc
+    ).isoformat()
+    dataset = build_spot_signal_research_dataset(
+        [candle], [future], "BTCUSDT", 300, as_of_ms=boundary_ms
+    )
+    assert dataset["status"] == "INCOMPLETE"
+    assert dataset["future_checkpoint_count"] == 1
+    assert dataset["latest_order_flow_snapshot"] is None
+
+    stale = build_spot_signal_research_dataset(
+        [candle], checkpoints, "BTCUSDT", 300, as_of_ms=boundary_ms + 10_000
+    )
+    assert stale["status"] == "INCOMPLETE"
+    assert stale["latest_order_flow_snapshot"] is None
+    assert "after the latest closed candle" in stale["latest_reason"]

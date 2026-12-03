@@ -2199,3 +2199,11 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 - Post-merge Backend CI (3.12/3.14), Web CI and test workflow were triggered on the merge commit and were still in progress at this checkpoint. The Telegram update-notification workflow completed successfully. No post-merge test success is claimed yet.
 - Live smoke remains a separate validation requirement. Latest previously documented run is still the 2026-12-01 run #46702672851; the current smoke workflow is a rotating 20-pair sample of dynamically discovered Spot and USDⓈ-M universes, not exhaustive per-run coverage. USDⓈ-M exchangeInfo had returned HTTP 451 on the inspected runner; COIN-M remains unsupported.
 - **Next phase:** extend the replay dataset beyond a single decision boundary into a multi-minute/multi-session archive with expected checkpoint cadence, stable CVD seed and explicit UTC session rollover; quantify coverage and run candle-only/aggressor-only/L2-only/combined chronological OOS ablations with fees, spread, slippage and realistic limit non-fill/partial-fill assumptions. Do not merge dependent work until post-merge checks finish green.
+
+
+### Latest live smoke evidence added to this checkpoint (run #46987806703)
+
+- The 2026-12-02 22:43 UTC scheduled run completed successfully on the pre-C42 main SHA `8fd728558bf26389e9371546f3c6977afd529c12`.
+- Binance Spot `exchangeInfo` discovered **1,388 eligible pairs**; the rotating 20-symbol sample completed **20/20 scans**, all returned WAIT (confluence 2–8/10), with zero provider/error failures and zero insufficient-history skips. This is a sample, not a full-universe scan and not proof of a valid live setup.
+- The independent Spot Order Flow probe reached READY for USDCUSDT with 1,000 aggTrades, delta ratio 0.08381, spread 0.1998 bps and depth imbalance -0.02076. CVD remained `SINCE_STATE_SEED`, not a full-session CVD claim.
+- USDⓈ-M returned HTTP 451; no Futures universe was scanned. Workflow success means the runner handled this explicit provider restriction correctly, not that Futures validation passed.

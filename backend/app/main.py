@@ -802,6 +802,52 @@ async def ai_chat(payload: AIChatRequest, user: User = Depends(local_workspace),
         raise HTTPException(status_code=502, detail="OpenAI assistant request failed.")
 
 
+@app.get("/api/v1/ai/providers")
+def ai_provider_status(user: User = Depends(local_workspace), db: Session = Depends(get_db)):
+    from .ai_assistant import get_openai_config
+    from .ai_providers import provider_status
+    key, model = get_openai_config(db, user.id)
+    return provider_status(db, user.id, openai_configured=bool(key),
+                           openai_key_saved=bool(_preference(db, user.id, "openai_api_key_enc")),
+                           openai_model=model)
+
+@app.post("/api/v1/ai/gemini/config")
+def save_gemini_settings(payload: dict, user: User = Depends(local_workspace), db: Session = Depends(get_db)):
+    from .ai_providers import GEMINI_DEFAULT_MODEL, save_gemini_config
+    api_key = str(payload.get("api_key") or "").strip()
+    model = str(payload.get("model") or GEMINI_DEFAULT_MODEL).strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{3,80}", model):
+        raise HTTPException(status_code=422, detail="Enter a valid Gemini model identifier.")
+    if api_key and (len(api_key) < 20 or len(api_key) > 256 or not re.fullmatch(r"[A-Za-z0-9_-]+", api_key)):
+        raise HTTPException(status_code=422, detail="Gemini API key format is invalid.")
+    enabled = payload.get("enabled") if isinstance(payload.get("enabled"), bool) else None
+    save_gemini_config(db, user.id, api_key=api_key or None, model=model, enabled=enabled)
+    record_audit_event(db, "ai.gemini_configuration_updated", {"api_key_replaced": bool(api_key), "model": model})
+    db.commit()
+    return {"ok": True, "configured": True if api_key else None, "model": model}
+
+@app.delete("/api/v1/ai/gemini/config")
+def delete_gemini_settings(user: User = Depends(local_workspace), db: Session = Depends(get_db)):
+    from .ai_providers import delete_gemini_key
+    delete_gemini_key(db, user.id)
+    record_audit_event(db, "ai.gemini_configuration_deleted", {})
+    db.commit()
+    return {"ok": True, "configured": False}
+
+@app.post("/api/v1/ai/gemini/test")
+async def test_gemini_settings(user: User = Depends(local_workspace), db: Session = Depends(get_db)):
+    from .ai_providers import get_gemini_config, gemini_verify, record_usage
+    config = get_gemini_config(db, user.id)
+    if not config["key"]:
+        raise HTTPException(status_code=409, detail="Add a Gemini API key first.")
+    result = await gemini_verify(config["key"], config["model"])
+    record_usage(db, user.id, "gemini", ok=result["ok"], error_kind=result.get("error_kind"))
+    db.commit()
+    if not result["ok"]:
+        status = 401 if result.get("error_kind") == "AUTH_FAILED" else 502
+        raise HTTPException(status_code=status, detail=result["message"])
+    return {"ok": True, "model": config["model"], "message": result["message"]}
+
 @app.post("/api/v1/telegram/send")
 async def send_telegram_message(payload: TelegramSendRequest, user: User = Depends(local_workspace)):
     """Send one user-triggered Telegram message; bot credentials are never stored."""

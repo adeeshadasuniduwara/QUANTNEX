@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>QUANTNEX Mini</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg1:#0b0f1f; --bg2:#1a1038; --card:rgba(255,255,255,.06); --line:rgba(255,255,255,.12);
+  --text:#f3f5ff; --muted:#a6adcc; --buy:#34d399; --sell:#fb7185; --wait:#fbbf24;
+  --accent:#a78bfa; --accent2:#22d3ee; --glow:0 10px 40px rgba(167,139,250,.25);
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text);
+  background:radial-gradient(1200px 600px at 10% -10%,#3b1d6e55,transparent 60%),
+             radial-gradient(900px 500px at 110% 10%,#0e7490440,transparent 60%),
+             linear-gradient(160deg,var(--bg1),var(--bg2));
+  background-attachment:fixed; padding:16px 16px calc(24px + env(safe-area-inset-bottom));
+  overflow-x:hidden;
+}
+.wrap{max-width:520px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.brand{font-weight:800;letter-spacing:.5px;font-size:18px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--buy);position:relative}
+.dot::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--buy);opacity:0;animation:ring 2s ease-out infinite}
+@keyframes ring{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.8);opacity:0}}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;backdrop-filter:blur(10px);
+  box-shadow:var(--glow);margin-bottom:14px;animation:rise .5s cubic-bezier(.2,.75,.25,1) both}
+.card:nth-of-type(2){animation-delay:.08s}.card:nth-of-type(3){animation-delay:.16s}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+.pills{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.pills::-webkit-scrollbar{display:none}
+.pill{flex:0 0 auto;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);
+  padding:9px 14px;border-radius:999px;font-weight:700;font-size:14px;cursor:pointer;
+  transition:transform .15s,background .2s,border-color .2s}
+.pill:active{transform:scale(.95)}
+.pill[aria-pressed="true"]{background:linear-gradient(90deg,var(--accent),var(--accent2));border-color:transparent;color:#0b0f1f;box-shadow:0 6px 20px #a78bfa55}
+.row{display:flex;gap:8px;margin-top:12px}
+select{flex:1;appearance:none;background:rgba(255,255,255,.06);color:var(--text);border:1px solid var(--line);
+  border-radius:12px;padding:10px 12px;font-size:14px}
+
+.signal{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:10px 0 4px}
+.badge{font-weight:800;font-size:22px;letter-spacing:.5px;padding:10px 22px;border-radius:14px;transition:all .4s}
+.badge.BUY{background:#34d39922;color:var(--buy);box-shadow:0 0 0 1px #34d39966,0 0 30px #34d39940;animation:pulse 2.4s ease-in-out infinite}
+.badge.SELL{background:#fb718522;color:var(--sell);box-shadow:0 0 0 1px #fb718566,0 0 30px #fb718540;animation:pulse 2.4s ease-in-out infinite}
+.badge.WAIT{background:#fbbf2420;color:var(--wait);box-shadow:0 0 0 1px #fbbf2455}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+.muted{color:var(--muted);font-size:13px}
+
+.meter{height:10px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 4px}
+.meter>span{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent2));
+  transition:width .9s cubic-bezier(.2,.75,.25,1)}
+
+.levels{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+.level{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:10px 12px;transition:transform .2s}
+.level:hover{transform:translateY(-2px)}
+.level small{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+.level b{font-size:16px;font-variant-numeric:tabular-nums}
+.level.sl b{color:var(--sell)} .level.tp b{color:var(--buy)} .level.en b{color:var(--accent2)}
+
+ul.reasons{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+ul.reasons li{background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start;
+  animation:slide .4s cubic-bezier(.2,.75,.25,1) both}
+ul.reasons li:nth-child(2){animation-delay:.05s}ul.reasons li:nth-child(3){animation-delay:.1s}ul.reasons li:nth-child(n+4){animation-delay:.15s}
+@keyframes slide{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.tick{flex:0 0 auto;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#0b0f1f;font-weight:900;font-size:12px}
+.tick.buy{background:var(--buy)} .tick.sell{background:var(--sell)}
+
+.notice{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+.error{color:var(--sell);background:#fb718514;border:1px solid #fb718555;border-radius:14px;padding:12px;margin-bottom:14px}
+.skeleton{height:120px;border-radius:14px;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.12),rgba(255,255,255,.05));
+  background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+.flash{animation:flash .9s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 0 #a78bfa88}100%{box-shadow:0 0 0 14px #a78bfa00}}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">✨ QUANTNEX Mini</div>
+    <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">connecting…</span></div>
+  </header>
+
+  <div id="error" class="error" hidden></div>
+
+  <section class="card" aria-label="Choose a market">
+    <div class="pills" id="symbols" role="group" aria-label="Markets"></div>
+    <div class="row">
+      <select id="interval" aria-label="Timeframe">
+        <option value="1m" selected>1 minute</option>
+        <option value="5m">5 minutes</option>
+        <option value="15m">15 minutes</option>
+        <option value="1h">1 hour</option>
+        <option value="4h">4 hours</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="card" id="signalCard" aria-live="polite">
+    <div id="loading" class="skeleton"></div>
+    <div id="result" hidden>
+      <div class="signal">
+        <div id="badge" class="badge WAIT">WAIT</div>
+        <div class="muted" id="sub">—</div>
+      </div>
+      <div class="meter" aria-hidden="true"><span id="meterBar"></span></div>
+      <div class="muted" style="display:flex;justify-content:space-between">
+        <span>Confluence score</span><span id="scoreText">0 / 20</span>
+      </div>
+      <div class="levels" id="levels" hidden>
+        <div class="level en"><small>Entry</small><b id="lvEntry">—</b></div>
+        <div class="level sl"><small>Stop loss</small><b id="lvSl">—</b></div>
+        <div class="level tp"><small>Target 1</small><b id="lvTp1">—</b></div>
+        <div class="level tp"><small>Target 2</small><b id="lvTp2">—</b></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Why">
+    <div class="muted" style="font-weight:700;color:var(--text)">Why this reading</div>
+    <ul class="reasons" id="reasons"><li><span class="muted">Pick a market to start.</span></li></ul>
+  </section>
+
+  <p class="notice">Confluence is a transparent count of rule matches. It is not a win probability and not proven accuracy. Trade at your own risk.</p>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
+  const REFRESH_MS = 15000;
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { try { tg.ready(); tg.expand(); } catch (_) {} }
+  const initData = tg ? tg.initData || "" : "";
+  const state = { symbol: SYMBOLS[0], interval: "1m", timer: null, seq: 0 };
+
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v) => (typeof v === "number" && isFinite(v)) ? v.toLocaleString("en-US", { maximumFractionDigits: v >= 100 ? 2 : 6 }) : "—";
+
+  function renderSymbols() {
+    const box = $("symbols");
+    SYMBOLS.forEach((s) => {
+      const b = document.createElement("button");
+      b.className = "pill"; b.type = "button"; b.textContent = s.replace("USDT", "");
+      b.setAttribute("aria-pressed", String(s === state.symbol));
+      b.addEventListener("click", () => { state.symbol = s; markSymbols(); load(); });
+      box.appendChild(b);
+    });
+  }
+  function markSymbols() {
+    document.querySelectorAll(".pill").forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === state.symbol.replace("USDT", ""))));
+  }
+
+  function setLive(ok, text) {
+    $("liveDot").style.background = ok ? "var(--buy)" : "var(--wait)";
+    $("liveText").textContent = text;
+  }
+  function showError(msg) { const e = $("error"); e.textContent = msg; e.hidden = !msg; }
+
+  function bump(el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+
+  function render(data) {
+    $("loading").hidden = true; $("result").hidden = false;
+    const side = data.signal ? data.signal.side : "WAIT";
+    const badge = $("badge");
+    badge.className = "badge " + side;
+    badge.textContent = side === "WAIT" ? "⏳ WAIT" : side === "BUY" ? "▲ BUY" : "▼ SELL";
+    const label = data.signal ? data.signal.confidence_label : "No directional confluence yet";
+    $("sub").textContent = `${state.symbol.replace("USDT", "")} · ${state.interval} · ${label}`;
+
+    const score = Number(data.confluence_score) || 0, out = Number(data.score_out_of) || 20;
+    $("scoreText").textContent = `${score} / ${out}`;
+    $("meterBar").style.width = Math.max(0, Math.min(100, (score / out) * 100)) + "%";
+
+    const lv = $("levels");
+    if (data.signal) {
+      lv.hidden = false;
+      const s = data.signal;
+      $("lvEntry").textContent = fmt(s.entry);
+      $("lvSl").textContent = fmt(s.stop_loss);
+      $("lvTp1").textContent = fmt(s.tp1);
+      $("lvTp2").textContent = fmt(s.tp2);
+      bump(lv);
+    } else {
+      lv.hidden = true;
+    }
+
+    const list = $("reasons"); list.innerHTML = "";
+    const reasons = data.signal ? data.signal.reasons : [];
+    if (!reasons.length) {
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="muted">No setup is strong enough right now. The app waits instead of forcing a trade.</span>`;
+      list.appendChild(li);
+    }
+    reasons.slice(0, 12).forEach((r) => {
+      const li = document.createElement("li");
+      const tick = document.createElement("span");
+      tick.className = "tick " + (side === "SELL" ? "sell" : "buy"); tick.textContent = side === "SELL" ? "−" : "+";
+      const txt = document.createElement("span"); txt.textContent = r;
+      li.append(tick, txt); list.appendChild(li);
+    });
+  }
+
+  async function load() {
+    const seq = ++state.seq;
+    $("loading").hidden = false;
+    setLive(true, "live · " + state.interval);
+    const url = `/api/v1/miniapp/analyze?symbol=${encodeURIComponent(state.symbol)}&interval=${encodeURIComponent(state.interval)}`;
+    try {
+      const res = await fetch(url, { headers: { "X-Telegram-Init-Data": initData }, cache: "no-store" });
+      if (seq !== state.seq) return;
+      if (res.status === 401) { showError("Open this Mini App from your owner Telegram account."); setLive(false, "locked"); return; }
+      if (!res.ok) { const j = await res.json().catch(() => ({})); showError(j.detail || "Market data is unavailable right now."); setLive(false, "retrying"); return; }
+      const data = await res.json();
+      showError("");
+      render(data);
+      bump($("signalCard"));
+    } catch (_) {
+      if (seq === state.seq) { showError("Cannot reach the server. Check the laptop and tunnel."); setLive(false, "offline"); }
+    }
+  }
+
+  function start() {
+    renderSymbols();
+    $("interval").addEventListener("change", (e) => { state.interval = e.target.value; load(); });
+    load();
+    clearInterval(state.timer);
+    state.timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+  }
+  start();
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 import json
 import math
@@ -99,8 +100,12 @@ async def safe_request_validation_error(_request: Request, exc: RequestValidatio
 
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials=False,
                    allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+_public_miniapp_host = os.environ.get("MINIAPP_PUBLIC_HOST", "").strip().lower()
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
+                   + ([_public_miniapp_host] if _public_miniapp_host else []))
 app.include_router(system_security_router)
+from .telegram_miniapp_router import router as telegram_miniapp_router
+app.include_router(telegram_miniapp_router)
 app.include_router(events_router)
 app.include_router(prop_challenge_router)
 app.include_router(binance_demo_router)

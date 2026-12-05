@@ -1,5 +1,6 @@
 (() => {
 "use strict";
+let restoredChartSymbol=null;
 const $=id=>document.getElementById(id),host=$("qaChartHost");
 if(!host||typeof apiRequest!=="function")return;
 const palette={bull:"#22c997",bear:"#f05d68",fvg:"#4a9cff",ob:"#c18cff",breaker:"#f4b860",sr:"#e6c85c"};

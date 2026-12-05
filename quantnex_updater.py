@@ -456,12 +456,40 @@ def _stage_full_snapshot(root: Path, commit_sha: str, expected_paths: list[str])
         raise
 
 
+def _commit_signature_verified(commit_sha: str) -> bool:
+    """Ask GitHub whether the commit carries a valid signature (verification.verified)."""
+    url = f"https://api.github.com/repos/{REPOSITORY}/commits/{commit_sha}"
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "QUANTNEX-Automatic-Updater",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = response.read(1024 * 1024 + 1)
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise UpdateError("Could not verify the update's commit signature; installed source remains unchanged.") from exc
+    try:
+        data = json.loads(payload.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise UpdateError("GitHub returned an invalid commit verification response.") from exc
+    verification = (data.get("commit") or {}).get("verification") or {}
+    return verification.get("verified") is True and verification.get("reason") == "valid"
+
+
+def _require_signed_updates() -> bool:
+    """Opt-in hardening: QUANTNEX_UPDATE_REQUIRE_SIGNED=1 refuses unsigned or unverifiable commits."""
+    return os.getenv("QUANTNEX_UPDATE_REQUIRE_SIGNED", "").strip().lower() in {"1", "true", "yes"}
+
+
 def check_and_apply(root: Path, force_reconcile: bool = False, _latest_retry: int = 0) -> dict:
     """Install only the newest main snapshot; intermediate commits are never queued."""
     root = root.resolve()
     latest_sha = _request_latest_commit_sha()
     if not _valid_sha(latest_sha):
         raise UpdateError("GitHub did not provide a valid commit SHA.")
+
+    if _require_signed_updates() and not _commit_signature_verified(latest_sha):
+        raise UpdateError("The latest main commit is not signed by a verified key; update refused, installed source unchanged.")
 
     state = _load_state(root)
     installed_sha = state.get("commit_sha")

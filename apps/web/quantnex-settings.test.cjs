@@ -13,6 +13,7 @@ const sandbox = {
   window: {}, document: { readyState: "loading", head: { appendChild() {} }, body: { classList: { add() {}, remove() {} }, appendChild() {} }, getElementById() { return null; }, createElement() { return { style: {}, classList: { toggle() {} }, setAttribute() {}, addEventListener() {}, querySelector() { return { style: {} }; }, querySelectorAll() { return []; } }; }, addEventListener() {} },
   localStorage: { getItem() { return null; }, setItem() {} },
   CustomEvent: function () {}, Math, String, Number, Set,
+  setInterval: function () { return 1; }, clearInterval: function () {},
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
@@ -38,3 +39,11 @@ assert.match(js, /qx-perf-low \*/, "Low performance mode must disable animations
 assert.doesNotMatch(js, /fetch\(|https?:\/\//, "Settings module must not call the network.");
 assert.match(html, /quantnex-settings\.js/, "index.html must load the settings module.");
 console.log("QUANTNEX settings: 10,000 themes generated, performance modes and storage guards checked.");
+
+// Optimize + black & white + memory monitor checks.
+assert.match(js, /window\.setInterval = function/, "Optimize mode must wrap window.setInterval.");
+assert.match(js, /if \(document\.hidden && Number\(ms\) >= OPT_MIN_MS\) return;/, "Optimize mode must skip background ticks when hidden.");
+assert.match(js, /MONO = \{/, "Black & white palette must exist.");
+assert.match(js, /performance && performance\.memory/, "Memory readout must guard missing performance.memory.");
+assert.match(html, /<head>\s*<script src="quantnex-settings\.js/, "Settings module must load in <head> before other scripts so timers are wrapped.");
+console.log("QUANTNEX settings: optimize wrapper, black & white palette and memory readout checked.");

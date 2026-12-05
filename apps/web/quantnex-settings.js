@@ -43,15 +43,44 @@
     );
   }
 
+  // Optimize mode: stretch background intervals and skip ticks while the tab is hidden.
+  // Installed at script load (script sits in <head>) so timers created by later modules are covered.
+  // Timers keep their ids, so clearInterval in the existing code keeps working.
+  var OPT_FACTOR = 3;
+  var OPT_MIN_MS = 5000;
+  if (!window.__qxIntervalWrapped) {
+    window.__qxIntervalWrapped = true;
+    var nativeSetInterval = window.setInterval.bind(window);
+    window.setInterval = function (fn, ms) {
+      var args = Array.prototype.slice.call(arguments, 2);
+      if (typeof fn !== "function" || !window.QXSettings || !window.QXSettings.isOptimized()) {
+        return nativeSetInterval.apply(null, [fn, ms].concat(args));
+      }
+      var delay = Number(ms) >= OPT_MIN_MS ? Number(ms) * OPT_FACTOR : Number(ms);
+      var wrapped = function () {
+        if (document.hidden && Number(ms) >= OPT_MIN_MS) return;
+        return fn.apply(this, arguments);
+      };
+      return nativeSetInterval.apply(null, [wrapped, delay].concat(args));
+    };
+  }
+
+  var MONO = {
+    bg: "#0a0a0a", panel: "#141414", line: "#2a2a2a", ink: "#f2f2f2",
+    muted: "#8a8a8a", accent: "#e6e6e6", accentInk: "#0a0a0a"
+  };
+
   function readSettings() {
     try {
       var raw = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
       return {
         theme: Math.min(THEME_COUNT, Math.max(1, Math.floor(Number(raw.theme) || 1))),
-        perf: PERF_MODES.indexOf(raw.perf) >= 0 ? raw.perf : "balanced"
+        perf: PERF_MODES.indexOf(raw.perf) >= 0 ? raw.perf : "balanced",
+        optimize: raw.optimize === true,
+        mono: raw.mono === true
       };
     } catch (e) {
-      return { theme: 1, perf: "balanced" };
+      return { theme: 1, perf: "balanced", optimize: false, mono: false };
     }
   }
 
@@ -63,6 +92,9 @@
 
   function applyTheme(index) {
     var t = makeTheme(index);
+    if (state.mono) {
+      t = Object.assign({}, t, MONO, { index: t.index, name: "Monochrome" });
+    }
     var style = document.getElementById("qx-theme-style");
     if (!style) {
       style = document.createElement("style");
@@ -109,7 +141,9 @@
       ".qx-settings-name{font-size:11px;color:#999}" +
       ".qx-perf-low *,.qx-perf-low *:before,.qx-perf-low *:after{animation:none !important;transition:none !important}" +
       ".qx-perf-low .sidebar,.qx-perf-low .qx-settings-panel{backdrop-filter:none !important}" +
-      ".qx-perf-high .sidebar{backdrop-filter:blur(18px)}";
+      ".qx-perf-high .sidebar{backdrop-filter:blur(18px)}" +
+      ".qx-mono canvas{filter:grayscale(1)}" +
+      ".qx-mem{font-variant-numeric:tabular-nums}";
     document.head.appendChild(style);
 
     var btn = document.createElement("button");
@@ -139,19 +173,30 @@
         "<button type='button' class='qx-perf-opt' data-perf='balanced'>Balanced</button>" +
         "<button type='button' class='qx-perf-opt' data-perf='high'>High</button>" +
       "</div>" +
-      "<div class='qx-settings-name'>Low: no animations or blur (least RAM/GPU). Balanced: default. High: full effects.</div>";
+      "<div class='qx-settings-name'>Low: no animations or blur (least RAM/GPU). Balanced: default. High: full effects.</div>" +
+      "<h3 style='margin-top:16px'>Optimize</h3>" +
+      "<label class='qx-settings-row'><input type='checkbox' data-role='opt'> Optimize background work (timers 3x slower, skip ticks when tab hidden)</label>" +
+      "<label class='qx-settings-row'><input type='checkbox' data-role='mono'> Black &amp; white mode (grayscale UI and charts)</label>" +
+      "<div class='qx-settings-name' data-role='optnote'></div>" +
+      "<div class='qx-settings-name qx-mem' data-role='mem'></div>";
 
     document.body.appendChild(btn);
     document.body.appendChild(panel);
 
     function refresh() {
       var t = makeTheme(state.theme);
+      if (state.mono) t = Object.assign({}, t, MONO, { name: "Monochrome" });
       panel.querySelector("[data-role=num]").value = state.theme;
       panel.querySelector("[data-role=swatch]").style.background = "linear-gradient(90deg," + t.bg + "," + t.accent + ")";
       panel.querySelector("[data-role=name]").textContent = t.name;
       panel.querySelectorAll("[data-perf]").forEach(function (b) {
         b.classList.toggle("is-active", b.getAttribute("data-perf") === state.perf);
       });
+      panel.querySelector("[data-role=opt]").checked = state.optimize;
+      panel.querySelector("[data-role=mono]").checked = state.mono;
+      panel.querySelector("[data-role=optnote]").textContent = state.optimize !== bootOptimize || state.mono !== bootMono
+        ? "Reload the page to apply optimize/mono changes fully." : "";
+      readMem();
     }
 
     function open(flag) {
@@ -180,16 +225,57 @@
       setTheme(e.target.value);
       refresh();
     });
+    panel.querySelector("[data-role=opt]").addEventListener("change", function (e) {
+      state.optimize = !!e.target.checked;
+      writeSettings(state);
+      refresh();
+    });
+    panel.querySelector("[data-role=mono]").addEventListener("change", function (e) {
+      state.mono = !!e.target.checked;
+      writeSettings(state);
+      document.body.classList.toggle("qx-mono", state.mono);
+      applyTheme(state.theme);
+      refresh();
+    });
+
+    var memTimer = null;
+    function readMem() {
+      var el = panel.querySelector("[data-role=mem]");
+      var m = performance && performance.memory;
+      el.textContent = m
+        ? "JS heap: " + (m.usedJSHeapSize / 1048576).toFixed(1) + " MB used of " + (m.jsHeapSizeLimit / 1048576).toFixed(0) + " MB"
+        : "JS heap usage not available in this browser.";
+    }
+    // Poll memory only while the panel is open, so the monitor costs nothing otherwise.
+    var observer = new MutationObserver(function () {
+      if (panel.classList.contains("is-open")) {
+        if (!memTimer) memTimer = nativeSetIntervalForPanel(readMem, 3000);
+      } else if (memTimer) {
+        clearInterval(memTimer);
+        memTimer = null;
+      }
+    });
+    observer.observe(panel, { attributes: true, attributeFilter: ["class"] });
     refresh();
   }
 
+  var nativeSetIntervalForPanel = function (fn, ms) { return window.setInterval.call(window, fn, ms); };
+
+  var bootOptimize = state.optimize;
+  var bootMono = state.mono;
+
   function init() {
+    if (state.mono) document.body.classList.add("qx-mono");
     applyTheme(state.theme);
     applyPerf(state.perf);
     buildUi();
   }
 
-  window.QXSettings = { makeTheme: makeTheme, THEME_COUNT: THEME_COUNT, PERF_MODES: PERF_MODES, themeCss: themeCss };
+  window.QXSettings = {
+    makeTheme: makeTheme, THEME_COUNT: THEME_COUNT, PERF_MODES: PERF_MODES, themeCss: themeCss,
+    isOptimized: function () { return state.optimize === true; },
+    isMono: function () { return state.mono === true; }
+  };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();

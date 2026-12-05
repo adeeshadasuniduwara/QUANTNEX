@@ -77,15 +77,18 @@ console.log('QUANTNEX BTC Coinbase failover and Gold quote-only visibility check
 
 for (const id of ["qxSignalLedger", "qxSignalLedgerRows", "qxSignalLedgerSummary", "qxSignalLedgerStatus", "qxSignalReplayNote", "qxSignalLedgerRefresh"]) assert.ok(html.includes(`id="${id}"`), `Missing signal lifecycle ledger element: ${id}`);
 for (const tool of ["horizontal", "trend", "vertical", "rectangle", "fib"]) assert.ok(html.includes(`data-qx-draw="${tool}"`), `Missing chart drawing tool: ${tool}`);
-assert.match(js, /fillText\("PRICE"/, "Chart must show a dedicated price scale.");
-assert.match(js, /fillText\("TIME"/, "Chart must show a dedicated time scale.");
+assert.match(js, /QxChartKit\.niceTicks\(/, "Chart must show a dedicated price scale with round-number ticks.");
+assert.doesNotMatch(js, /fillText\("PRICE"/, "A PRICE caption overlapped the top axis label; the axis labels speak for themselves.");
+assert.match(js, /QxChartKit\.timeTicks\(/, "Chart must show a dedicated time scale with round clock ticks.");
+assert.doesNotMatch(js, /fillText\("TIME"/, "A TIME caption collided with the first time label.");
 assert.match(js, /view\.priceZoom/, "Price scale must be interactively zoomable.");
 assert.match(js, /timeLabel\(bar\.time\)/, "Crosshair must display the selected candle time on the time axis.");
 assert.match(js, /function priceAxisWidth\(width\)/, "Price axis must reserve a responsive, explicit width for readable live prices.");
 assert.match(js, /cx>=r\.width-priceAxisWidth\(r\.width\)/, "Mouse wheel over the full responsive price axis must zoom price independently.");
 assert.match(js, /const priceLabelPlacements=\[\]/, "Trade and structure labels must avoid vertical collisions.");
-assert.match(js, /ctx\.measureText\(liveText\)\.width>axisWidth-12/, "Live price text must fit within the reserved axis instead of being clipped.");
-assert.match(js, /ctx\.rect\(right\+1,top,axisWidth-2,plotH\)/, "Live and crosshair price markers must be clipped to the dedicated price axis.");
+assert.match(js, /drawAxisTag\(ctx,right\+1,liveY,axisWidth-2,/, "Live price must be drawn as an axis tag inside the reserved axis.");
+assert.match(fs.readFileSync("apps/web/quantnex-chart-kit.js", "utf8"), /measureText\(text\)\.width > w - 10/, "Axis tag text must shrink to fit instead of being clipped.");
+assert.equal((js.match(/drawAxisTag\(ctx,right\+1,/g) || []).length, 2, "Live and crosshair price markers must both be drawn inside the dedicated price axis.");
 assert.match(intel, /\/api\/v1\/quantnex-view\/replay/, "QUANTNEX VIEW must request a historical signal replay on chart entry.");
 assert.match(intel, /\/api\/v1\/signals\/trades/, "QUANTNEX VIEW must display persisted signal outcomes.");
 assert.match(intel, /MARKET \(/, "Market scalp entries must be labelled MARKET with the reference price.");

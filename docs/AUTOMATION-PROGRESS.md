@@ -2207,3 +2207,47 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 - Binance Spot `exchangeInfo` discovered **1,388 eligible pairs**; the rotating 20-symbol sample completed **20/20 scans**, all returned WAIT (confluence 2–8/10), with zero provider/error failures and zero insufficient-history skips. This is a sample, not a full-universe scan and not proof of a valid live setup.
 - The independent Spot Order Flow probe reached READY for USDCUSDT with 1,000 aggTrades, delta ratio 0.08381, spread 0.1998 bps and depth imbalance -0.02076. CVD remained `SINCE_STATE_SEED`, not a full-session CVD claim.
 - USDⓈ-M returned HTTP 451; no Futures universe was scanned. Workflow success means the runner handled this explicit provider restriction correctly, not that Futures validation passed.
+
+
+## Automation Run 11 — C44 live smoke re-audit and replay-validation continuation (2026-12-05)
+
+**Branch:** `docs/c44-dec05-live-smoke-audit`  
+**Base:** `main` at `a5a98083eae89fa45e3af101ab5691c5e7b292b9`  
+**Status:** Documentation checkpoint only; no production code or signal thresholds changed. PR review/CI is required before merge.
+
+### Repository state and open work
+
+- Confirmed repository default branch is `main`; latest commit at audit start is `a5a98083eae89fa45e3af101ab5691c5e7b292b9` (C42 post-merge documentation checkpoint).
+- Open issue search returned no open issues.
+- Open PR #340 (C43 documentation checkpoint) is still open, now reports mergeable, but the head has no associated pull-request workflow runs. It remains unmerged because required checks are not evidenced. Other open PRs include unrelated product/UI work; no unrelated PR was merged or modified.
+- PR #338 (C42 synchronized Spot replay integration) is closed and merged. Its recorded merge commit is `0656dd2d3f8ccb261f1807c038faac3e5cae24d3`; the current main tip includes the subsequent C42 progress checkpoint.
+
+### Scheduled live smoke — fresh evidence
+
+- Inspected `.github/workflows/live-signal-smoke.yml`: active scheduled run at `17 1 * * *` UTC, with a 10-minute timeout and Python 3.12. It invokes `backend/smoke_signal_engine.py --universe-sample-size 20 --usdm-universe-sample-size 20`.
+- Latest scheduled run available on the audited main commit is [run #47248017576](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/47248017576), completed 2026-12-04 02:00 UTC; the job and smoke step succeeded.
+- Live Binance Spot `exchangeInfo` discovered **1,388 eligible Spot pairs**. The deterministic rotating sample completed **20/20 Spot candle scans**, all WAIT because confluence was below the required 8/10 threshold; there were zero provider/error failures and zero insufficient-history skips. This is a 20-pair sample, not a complete scan of all 1,388 pairs, and WAIT does not prove the engine's valid-setup path.
+- The independent Spot Order Flow sentinel reached READY for **BTCUSDT** with 1,000 aggTrades, inferred aggressor delta ratio `-0.3487`, spread `0.001901 bps`, depth imbalance `0.9051`, and CVD `-9.953` scoped only to `SINCE_STATE_SEED`. This confirms a sampled public feed path, not a full UTC-session CVD or a trade recommendation.
+- USDⓈ-M returned **HTTP 451** from the GitHub runner; zero USDⓈ-M scans completed. The workflow explicitly classifies this as provider unavailability, not WAIT or Futures success. COIN-M remains unsupported.
+- No Telegram message, broker order, or live-money action was performed.
+
+### Engineering assessment
+
+- The existing C42 research join is causal at a single candle/checkpoint boundary and fails closed on stale, future, gapped, sequence-invalid, seed-inconsistent or provenance-invalid input. Its synthetic BUY/SELL fixtures exercise the signal path, but they do not constitute multi-session capture or strategy-performance evidence.
+- The latest live smoke confirms Spot discovery and sampled candle/Order Flow availability. It does not measure per-symbol end-to-end coverage across the 1,388-pair universe, live signal correctness on known outcomes, or cost-adjusted expectancy.
+- No local checkout or pytest runtime is available through the connected GitHub operations in this run. No new code/test execution is claimed. The GitHub Actions smoke is read-only live-provider evidence, not a substitute for deterministic replay tests.
+
+### C44 continuation — next code phase
+
+1. Extend the C42 replay dataset with explicit expected receive-bucket cadence, UTC session anchor, reconnect/session identifiers and stable seed lineage. Calculate hand-verifiable delta/CVD/session totals from trade fixtures; reject duplicate IDs, missing buckets, seed resets and incomplete UTC prefixes.
+2. Add long and short multi-checkpoint replay fixtures through the actual signal path, plus false-sweep, contradictory delta, wide spread, low depth, stale checkpoint and depth sequence-gap veto cases.
+3. Add a chronological evaluation harness with fixed time splits and explicit symbol-universe snapshots. Compare candle-only, aggressor-only, L2-only and combined variants; account for maker/taker fees, spread, slippage, LIMIT non-fill/partial-fill and funding only where derivatives data is available. Do not report expectancy/PF/drawdown until actual replay outcomes and sample counts exist.
+4. Keep dynamic Spot discovery and the 20-pair live smoke sample rate-limited until API-weight and scan-latency evidence supports a larger sample. Measure rotating-universe coverage rather than implying each run scans every pair.
+5. Retest USDⓈ-M provider access independently; preserve its MARKET-only limitation until a validated LIMIT fill model and full signal contract exist. Do not advertise COIN-M support.
+6. Require full CI on the final code PR head, full diff/security review, current-main base, mergeability, and post-merge checks. Keep paper/read-only safety gates intact.
+
+### Exact outcome of this run
+
+- Changed only this durable progress document on a branch from the verified main SHA.
+- No signal engine code, strategy registry, entry thresholds, order-flow formulas, symbol discovery, execution permission or live scanner behavior changed.
+- PR #340 remains open pending checks; this C44 evidence checkpoint must also remain open until its own CI and diff review are complete.

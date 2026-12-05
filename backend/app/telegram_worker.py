@@ -421,9 +421,29 @@ async def _deliver_auto_signal(client, token: str, chat_id: str, message: str,
     """Send only a new signal fingerprint and persist it only after Telegram accepts it."""
     if not _should_send_auto_signal(fingerprint, previous):
         return False
-    await _send(client, token, chat_id, message)
+    pending_key = fingerprint_key + "_pending"
+    try:
+        await _send(client, token, chat_id, message)
+    except Exception:
+        # Keep the fingerprint pending so the next cycle retries instead of
+        # silently dropping an alert that was already recorded as created.
+        _set(db, user_id, pending_key, fingerprint)
+        db.commit()
+        raise
     _set(db, user_id, fingerprint_key, fingerprint)
+    _set(db, user_id, pending_key, "")
     return True
+
+
+def _candle_age_label(signal_time) -> str:
+    try:
+        stamp = datetime.fromisoformat(str(signal_time).replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        seconds = int((datetime.now(timezone.utc) - stamp).total_seconds())
+        return f"{seconds}s" if seconds >= 0 else "clock skew"
+    except (TypeError, ValueError):
+        return "unknown"
 
 
 async def _scan_and_deliver_auto_signal(
@@ -454,7 +474,9 @@ async def _scan_and_deliver_auto_signal(
             db.commit()
             # Suppress refreshed/alternate-timeframe candidates while this
             # symbol already has an OPEN or PENDING trade.
-            if created and _should_send_auto_signal(fingerprint, previous):
+            pending_fp = _get(db, user_id, "auto_signal_last_fingerprint_" + market_symbol.lower() + "_pending")
+            retry_pending = bool(pending_fp) and pending_fp == fingerprint
+            if (created or retry_pending) and _should_send_auto_signal(fingerprint, previous):
                 msg = (
                     "QUANTNEX · AUTO SIGNAL · " + market_symbol + " " + candidate["side"] + "\n"
                     + "Market data: " + str(scan.get("provider", "Unknown")) + "\n"
@@ -480,14 +502,21 @@ async def _scan_and_deliver_auto_signal(
                     )
                     + "SL: " + str(candidate["stop_loss"]) + "\n"
                     + "TP1: " + str(candidate["tp1"]) + "\nTP2: " + str(candidate["tp2"]) + "\nTP3: " + str(candidate["tp3"]) + "\n"
+                    + "Signal candle (closed): " + str(candidate.get("signal_time", "unknown")) + " · "
+                    + "alert age: " + _candle_age_label(candidate.get("signal_time")) + "\n"
                     + "Confluence: " + str(candidate["score"]) + "/10 (rule count, not win probability)\n"
                     + "Confirmations: " + ", ".join(candidate["confirmations"]) + "\n"
                     + "Signal only; verify spread, fees and execution. No order is placed."
                 )
-                delivered = await _deliver_auto_signal(
-                    client, token, chat_id, msg, fingerprint, previous,
-                    db, user_id, fingerprint_key,
-                )
+                try:
+                    delivered = await _deliver_auto_signal(
+                        client, token, chat_id, msg, fingerprint, previous,
+                        db, user_id, fingerprint_key,
+                    )
+                except Exception as exc:  # Telegram send failed; retried next cycle via pending key
+                    logger.warning("Auto-signal Telegram send failed for local user %s: %s",
+                                   user_id, type(exc).__name__)
+                    delivered = False
                 if delivered:
                     db.commit()
         return _is_auto_signal_stream_pending(scan)

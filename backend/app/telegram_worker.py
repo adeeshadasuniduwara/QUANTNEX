@@ -446,6 +446,24 @@ def _candle_age_label(signal_time) -> str:
         return "unknown"
 
 
+_ALERT_LIMITER = None
+
+
+async def _maybe_send_scanner_alert(client, token, chat_id, db, user_id, market_symbol, error_kind):
+    """Send a rate-limited scanner-failure notice if the user enabled that category. Never raises."""
+    global _ALERT_LIMITER
+    try:
+        from . import telegram_alerts
+        if _ALERT_LIMITER is None:
+            _ALERT_LIMITER = telegram_alerts.AlertLimiter()
+        flags = telegram_alerts.parse_settings(_get(db, user_id, "telegram_alert_categories", "{}"))
+        if not _ALERT_LIMITER.allow("SCANNER_ERROR", flags):
+            return
+        await _send(client, token, chat_id, telegram_alerts.scanner_error_message(market_symbol, error_kind))
+    except Exception:
+        logger.warning("Scanner failure alert could not be delivered for local user %s", user_id)
+
+
 async def _scan_and_deliver_auto_signal(
     client,
     token: str,
@@ -526,6 +544,7 @@ async def _scan_and_deliver_auto_signal(
             "Auto-signal scan failed for local user %s market %s: %s",
             user_id, market_symbol, type(exc).__name__,
         )
+        await _maybe_send_scanner_alert(client, token, chat_id, db, user_id, market_symbol, type(exc).__name__)
         return None
 
 

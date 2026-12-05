@@ -8,7 +8,6 @@ const INTERVALS={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400};
 const fmt=v=>window.QxChartKit?window.QxChartKit.formatPrice(v):Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
 const stamp=v=>{let s=String(v||"");if(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?$/.test(s))s+="Z";const n=Date.parse(s);return Number.isFinite(n)?Math.floor(n/1000):null;};
 const selected=()=>({symbol:$("qaSymbol")?.value||"BTCUSDT",interval:$("qaInterval")?.value||"15m",marketType:$("qaMarketType")?.value||"BINANCE_SPOT"});
-let restoredChartSymbol=null;
 function restoreChartSelection(){try{const saved=JSON.parse(localStorage.getItem("quantnex.advanced.chart.selection.v1")||"{}");const market=$("qaMarketType");if(saved.marketType&&market&&[...market.options].some(x=>x.value===saved.marketType))market.value=saved.marketType;if(saved.symbol)restoredChartSymbol=saved.symbol;if(saved.symbol&&[...($("qaSymbol")?.options||[])].some(x=>x.value===saved.symbol))$("qaSymbol").value=saved.symbol;if(saved.interval&&[...($("qaInterval")?.options||[])].some(x=>x.value===saved.interval))$("qaInterval").value=saved.interval;}catch{}}
 function saveChartSelection(){try{localStorage.setItem("quantnex.advanced.chart.selection.v1",JSON.stringify(selected()));}catch{}}
 function chartTicker(symbol=selected().symbol,marketType=selected().marketType){return "[EX-"+symbol+(marketType==="BINANCE_USDM_FUTURES"?".P":"")+"]";}

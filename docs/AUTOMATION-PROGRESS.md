@@ -2209,7 +2209,7 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 - USDⓈ-M returned HTTP 451; no Futures universe was scanned. Workflow success means the runner handled this explicit provider restriction correctly, not that Futures validation passed.
 
 
-## Automation Run 11 — C44 live smoke re-audit and replay-validation continuation (2026-12-05)
+## C44 live smoke re-audit and replay-validation continuation (2026-12-05)
 
 **Branch:** `docs/c44-dec05-live-smoke-audit`  
 **Base:** `main` at `a5a98083eae89fa45e3af101ab5691c5e7b292b9`  

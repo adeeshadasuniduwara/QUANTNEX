@@ -1,0 +1,74 @@
+/* QUANTNEX motion layer: additive, GPU-friendly animations. Safe to remove: nothing else depends on it. */
+:root{--qx-ease:cubic-bezier(.2,.75,.25,1);--qx-ease-soft:cubic-bezier(.4,0,.2,1)}
+
+/* 1. Staggered entrance. animations.js adds .qx-stagger for ~1s after a view opens,
+      so live re-renders inside a view never replay the entrance. "backwards" fill leaves no
+      leftover transform behind (that would break fixed/sticky children and charts). */
+.qx-stagger .metrics>*,
+.qx-stagger .panel,
+.qx-stagger .hero{animation:qx-rise-in .55s var(--qx-ease) backwards}
+.qx-stagger .hero{animation-name:qx-scale-in}
+.qx-stagger .metrics>*:nth-child(1){animation-delay:.04s}
+.qx-stagger .metrics>*:nth-child(2){animation-delay:.09s}
+.qx-stagger .metrics>*:nth-child(3){animation-delay:.14s}
+.qx-stagger .metrics>*:nth-child(4){animation-delay:.19s}
+.qx-stagger .panel:nth-of-type(1){animation-delay:.08s}
+.qx-stagger .panel:nth-of-type(2){animation-delay:.14s}
+.qx-stagger .panel:nth-of-type(3){animation-delay:.20s}
+.qx-stagger .panel:nth-of-type(4){animation-delay:.26s}
+.qx-stagger .panel:nth-of-type(n+5){animation-delay:.32s}
+@keyframes qx-rise-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes qx-scale-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+
+/* 2. Hover feedback. Panels glow (no movement, so charts and tables never shift);
+      small metric cards lift. */
+.panel{transition:border-color .25s var(--qx-ease-soft),box-shadow .25s var(--qx-ease-soft)}
+.panel:hover{border-color:#3a3f47;box-shadow:0 10px 32px #00000066,0 0 0 1px #ffffff0a}
+.metric{transition:transform .25s var(--qx-ease),border-color .25s var(--qx-ease-soft),box-shadow .25s var(--qx-ease-soft)}
+.metric:hover{transform:translateY(-3px);border-color:#444b55;box-shadow:0 12px 28px #0000005c}
+
+/* 3. Buttons: press-in feel plus a soft light sweep on primary actions. */
+.primary-btn,.secondary-btn{position:relative;overflow:hidden;transition:transform .18s var(--qx-ease),background .2s,color .2s,box-shadow .2s,border-color .2s}
+.primary-btn:active,.secondary-btn:active{transform:translateY(0) scale(.97)}
+.primary-btn::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,#ffffff55 50%,transparent 65%);transform:translateX(-120%);pointer-events:none}
+.primary-btn:hover::after{transform:translateX(120%);transition:transform .65s var(--qx-ease)}
+.secondary-btn:hover{border-color:#fff;box-shadow:0 6px 18px #ffffff14}
+
+/* 4. Sidebar: icon nudge on hover and an indicator bar that grows in on the active link. */
+.nav-link{position:relative}
+.nav-link span{transition:transform .22s var(--qx-ease)}
+.nav-link:hover span{transform:scale(1.12)}
+.nav-link::before{content:"";position:absolute;left:-14px;top:22%;bottom:22%;width:3px;border-radius:0 3px 3px 0;background:#fff;transform:scaleY(0);transform-origin:center;transition:transform .28s var(--qx-ease)}
+.nav-link.active::before{transform:scaleY(1)}
+.nav-link:focus-visible{outline:2px solid #ffffff88;outline-offset:2px}
+
+/* 5. Hero shimmer and a gentle float on the big brand mark. */
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 40%,#ffffff40 50%,transparent 60%);transform:translateX(-100%);animation:qx-shimmer 7s ease-in-out 1.2s infinite;pointer-events:none}
+.hero-mark{animation:qx-float 6s ease-in-out infinite}
+@keyframes qx-shimmer{0%,55%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes qx-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+/* 6. Live indicator: expanding ring on top of the existing pulse. */
+.live-dot{position:relative}
+.live-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid #fff9;animation:qx-ring 2.4s ease-out infinite}
+@keyframes qx-ring{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+
+/* 7. Forms and tables. */
+input,select,textarea{transition:border-color .2s var(--qx-ease-soft),box-shadow .2s var(--qx-ease-soft),background .2s}
+input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:0 0 0 3px #ffffff1f}
+tbody tr{transition:background .18s var(--qx-ease-soft)}
+tbody tr:hover{background:#ffffff08}
+
+/* 8. Value flash: animations.js adds .qx-flash-up / .qx-flash-down when a live number changes. */
+.qx-flash-up{animation:qx-flash-up .9s ease-out}
+.qx-flash-down{animation:qx-flash-down .9s ease-out}
+@keyframes qx-flash-up{0%{background:#22c55e44;box-shadow:0 0 0 4px #22c55e22}100%{background:transparent;box-shadow:none}}
+@keyframes qx-flash-down{0%{background:#ef444444;box-shadow:0 0 0 4px #ef444422}100%{background:transparent;box-shadow:none}}
+
+/* Respect the OS "reduce motion" setting: no movement at all. */
+@media(prefers-reduced-motion:reduce){
+  .qx-stagger .metrics>*,.qx-stagger .panel,.qx-stagger .hero,
+  .hero::after,.hero-mark,.live-dot::after,.qx-flash-up,.qx-flash-down{animation:none!important}
+  .metric:hover,.nav-link:hover span,.primary-btn:active,.secondary-btn:active{transform:none!important}
+  .primary-btn::after{display:none}
+}

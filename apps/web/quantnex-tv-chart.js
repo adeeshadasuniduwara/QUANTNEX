@@ -29,12 +29,13 @@
   }
 
   function create() {
+  var planLines = [];
   var chart = null, host = null, candleSeries = null, volumeSeries = null, emaSeries = {};
   var lastCount = -1, lastFirstTime = null, lastPrecision = null;
 
   function destroy() {
     if (chart) { try { chart.remove(); } catch (e) { /* already disposed */ } }
-    chart = null; candleSeries = null; volumeSeries = null; emaSeries = {};
+    chart = null; candleSeries = null; volumeSeries = null; emaSeries = {}; planLines = [];
     lastCount = -1; lastFirstTime = null; lastPrecision = null;
   }
 
@@ -43,6 +44,7 @@
     destroy();
     host = el;
     host.replaceChildren();
+    planLines = [];
     chart = window.LightweightCharts.createChart(host, {
       autoSize: true,
       layout: { background: { type: "solid", color: "#0b0f14" }, textColor: "#cfd6e0", fontSize: 12 },
@@ -65,6 +67,38 @@
       });
     });
     return true;
+  }
+
+  function clearPlan() {
+    if (!candleSeries) { planLines = []; return; }
+    planLines.forEach(function (l) { try { candleSeries.removePriceLine(l); } catch (e) { /* series gone */ } });
+    planLines = [];
+  }
+
+  // Trade plan lines (ENTRY / SL / TP1-3) shown as TradingView-style price lines with axis labels.
+  function setPlan(plan) {
+    clearPlan();
+    if (!candleSeries || !plan) return;
+    var entry = Number(plan.entry), sl = Number(plan.stop_loss);
+    var rows = [
+      ["ENTRY", plan.entry, "#e9edf5", 2, 0],
+      ["SL", plan.stop_loss, "#ef5350", 1, 2],
+      ["TP1", plan.tp1, "#26a69a", 1, 2],
+      ["TP2", plan.tp2, "#26a69a", 1, 2],
+      ["TP3", plan.tp3, "#26a69a", 1, 2]
+    ];
+    rows.forEach(function (r) {
+      var price = Number(r[1]);
+      if (!Number.isFinite(price)) return;
+      var title = r[0] === "ENTRY" && plan.side ? "ENTRY " + String(plan.side).toUpperCase() : r[0];
+      if (r[0] !== "ENTRY" && Number.isFinite(entry) && entry !== 0) {
+        title += " " + ((price - entry) / entry * 100).toFixed(2) + "%";
+      }
+      planLines.push(candleSeries.createPriceLine({
+        price: price, color: r[2], lineWidth: r[3], lineStyle: r[4],
+        axisLabelVisible: true, title: title
+      }));
+    });
   }
 
   function render(candles) {
@@ -118,6 +152,7 @@
     active: function () { return !!chart; },
     mount: mount,
     render: render,
+    setPlan: setPlan,
     reset: reset,
     destroy: destroy
   };

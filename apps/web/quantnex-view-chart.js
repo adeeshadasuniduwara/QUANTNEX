@@ -49,7 +49,7 @@ function heikin(rows){let po=null,pc=null;return rows.map(c=>{const close=(c.ope
 function priceAxisWidth(width){return window.QxChartKit?window.QxChartKit.axisWidth():Math.min(132,Math.max(84,width*.13));}
 const maxBars=()=>Math.max(120,Math.min(1200,candles.length));
 function draw(){
- if(tvChart&&tvChart.active()){tvChart.render(candles);return;}
+ if(tvChart&&tvChart.active()){tvChart.render(candles);tvChart.setPlan(tradePlan);return;}
  if(!canvas||!ctx)return;
  const{w,h}=dimensions();ctx.clearRect(0,0,w,h);ctx.fillStyle=chartBg();ctx.fillRect(0,0,w,h);
  if(!candles.length){ctx.fillStyle=textColor();ctx.font="13px system-ui";ctx.fillText("Waiting for market candles…",24,36);return;}
@@ -302,7 +302,7 @@ async function loadHistory(){
 }
 function renderAnalysis(data){analysis=data;const f=data.features||{},st=f.structure||{},summary=$("qxChartIntelSummary"),signal=data.signal;if(summary)summary.textContent=signal?signal.side+" · Entry "+fmt(signal.entry)+" · SL "+fmt(signal.stop_loss)+" · TP1 "+fmt(signal.tp1)+" / TP2 "+fmt(signal.tp2)+" / TP3 "+fmt(signal.tp3):"WAITING FOR CONFIRMATION · "+data.confluence_score+"/"+data.score_out_of+" rule matches. No trade plan is active.";const score=Math.max(0,Number(data.confluence_score)||0),outOf=Math.max(1,Number(data.score_out_of)||20),pct=Math.min(100,Math.round(score/outOf*100));if($("qxConfidenceFill"))$("qxConfidenceFill").style.width=pct+"%";if($("qxConfidenceLabel"))$("qxConfidenceLabel").textContent=score+" / "+outOf+" rule matches ("+pct+"% of checklist) · not a win probability";const metrics=$("qxChartIntelMetrics");if(metrics){metrics.replaceChildren();[...(data.market_type==="BINANCE_USDM_FUTURES"?[["Market Type","USDⓈ-M PERPETUAL"],["Data Feed",data.data_health||"—"],["Order Flow","NOT INTEGRATED"],["Execution","OFF"]]:[]),["RSI",Number(f.rsi).toFixed(1)],["ADX",Number(f.adx).toFixed(1)],["EMA 20",fmt(f.ema20)],["EMA 50",fmt(f.ema50)],["EMA 200",fmt(f.ema200)],["Structure",st.structure_event||"—"],["Trend",st.structure_trend||"—"],["Liquidity",st.liquidity_sweep||"—"],["Premium / Discount",st.premium_discount||"—"],["Confidence",data.confluence_score+"/"+data.score_out_of]].forEach(([a,b])=>{const d=document.createElement("div"),n=document.createElement("span"),v=document.createElement("strong");d.className="qx-chart-intel-metric";n.textContent=a;v.textContent=b;d.append(n,v);metrics.append(d);});}window.quantnexViewSetTradePlan(signal||null);setStatus(signal?"CONFIRMED SETUP · "+signal.side:"WAITING FOR CONFIRMATION · SCANNING");}
 window.quantnexViewSetAnalysis=renderAnalysis;
-window.quantnexViewSetTradePlan=function(plan){tradePlan=plan||null;draw();};
+window.quantnexViewSetTradePlan=function(plan){tradePlan=plan||null;if(tvChart&&tvChart.active())tvChart.setPlan(tradePlan);draw();};
 
 async function refresh(){if(!isChartViewActive())return;const pick=selected(),ticker=$("qxChartTicker");if(ticker)ticker.textContent=chartTicker(pick.symbol,pick.marketType);loadDrawings();candles=[];candleRevision++;analysis=null;tradePlan=null;view.start=0;view.count=120;view.priceZoom=1;view.priceShift=0;reconnectAttempts=0;stopFeed();feedState=pick.symbol==="XAUUSD"?"polling":"connecting";setStatus("LOADING "+pick.symbol+" · "+pick.interval.toUpperCase());await loadHistory();if(pick.symbol!=="XAUUSD")connectLive();else{setStatus(candles.length?"GOLD FEED · MATCHING HISTORY PROVIDER":"GOLD HISTORY UNAVAILABLE · CHECK FEED SETTINGS","error");await loadGoldQuote();}}
 function rebuild(){draw();}

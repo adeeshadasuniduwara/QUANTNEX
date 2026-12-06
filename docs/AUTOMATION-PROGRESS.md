@@ -2207,3 +2207,50 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 - Binance Spot `exchangeInfo` discovered **1,388 eligible pairs**; the rotating 20-symbol sample completed **20/20 scans**, all returned WAIT (confluence 2–8/10), with zero provider/error failures and zero insufficient-history skips. This is a sample, not a full-universe scan and not proof of a valid live setup.
 - The independent Spot Order Flow probe reached READY for USDCUSDT with 1,000 aggTrades, delta ratio 0.08381, spread 0.1998 bps and depth imbalance -0.02076. CVD remained `SINCE_STATE_SEED`, not a full-session CVD claim.
 - USDⓈ-M returned HTTP 451; no Futures universe was scanned. Workflow success means the runner handled this explicit provider restriction correctly, not that Futures validation passed.
+
+
+
+## C44 current-main audit and live smoke checkpoint (2026-12-06)
+
+**Branch:** `docs/c44-dec06-current-main-smoke-audit`  
+**Base:** `main` at `417a9ebf0733015d8e8dbeada7863d9cd8457d12`  
+**Status:** Documentation/evidence checkpoint only. No signal logic, thresholds, scanner cadence, order permissions or execution code changed.
+
+### Current repository state
+
+- Repository default branch is `main`; latest main commit observed during this audit is `417a9ebf0733015d8e8dbeada7863d9cd8457d12` (merge PR #346, AI provider Phase 1). The recent main history also contains Telegram Mini App merges #344/#345. These are outside the signal-engine critical path and were not changed.
+- Open-issue search returned no open issue results.
+- Open PRs include #341 (C44 Dec 5 smoke audit) and #340 (C43 audit). Both are documentation-only, report their old base SHA `a5a98083eae89fa45e3af101ab5691c5e7b292b9`, and have no associated PR workflow runs on the inspected heads. They were not merged. PR #341's current API mergeability is true, but its base is stale relative to current main; do not merge without updating/revalidating it and obtaining required checks.
+- The active smoke workflow remains `.github/workflows/live-signal-smoke.yml`, scheduled `17 1 * * *` UTC, with a rotating 20-pair Spot sample and a separate USDⓈ-M sample. It is not an exhaustive scan of the eligible universe.
+
+### Latest inspected scheduled live smoke
+
+- Latest scheduled workflow run found: [run #47502087204](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/47502087204), run number 22; job and smoke step completed successfully. Job log timestamp: 2026-12-05 09:02 UTC.
+- Binance Spot exchange metadata returned **1,388 eligible pairs**. The deterministic rotating sample completed **20/20** candle scans. All 20 returned WAIT because confluence was 3–7/10, below the required 8/10 threshold. There were zero provider/error failures and zero insufficient-history skips.
+- The separate Spot Order Flow probe reached READY for **BTCUSDT** with 1,000 aggregate trades, inferred aggressor delta ratio `-0.0004006`, spread `0.002217 bps`, depth imbalance `-0.5429`, and CVD `-0.00553` scoped to `SINCE_STATE_SEED`. This is a short bounded probe, not complete session CVD or proof of predictive value.
+- USDⓈ-M returned HTTP 451 from the runner; zero Futures symbols were scanned. This is provider unavailability, not a Futures WAIT or successful Futures validation. COIN-M remains unsupported.
+- Workflow success means the script handled the sampled public-provider results and explicit Futures restriction without an unhandled failure. It does not mean all 1,388 Spot pairs were scanned, nor that a valid long/short setup was found.
+
+### C44 engineering status and decisions
+
+- The existing research join in `backend/app/signal_research_dataset.py` selects only receive-time checkpoints at or before closed-candle boundaries and rejects incomplete/misaligned/stale observations. It explicitly reports bounded capture rather than complete archive coverage; CVD remains capture-seed scoped.
+- The existing deterministic replay work is described in the C42/C43 history, but no multi-minute UTC-session archive, verified session-delta calculation, or cost-adjusted out-of-sample performance report has been demonstrated in this run.
+- The current smoke log demonstrates the live WAIT path and Spot data availability only. It does not exercise an actual qualifying live signal path: order flow was not evaluated for any of the 20 WAIT symbols because no directional setup qualified.
+- No local checkout/test runtime is exposed through the GitHub connector. No pytest run is claimed. The latest smoke workflow is not a substitute for deterministic replay CI.
+- Do not loosen the 8/10 gate to create signal volume. Do not treat the sampled delta/depth metrics as true consolidated bid/ask volume or infer full-session CVD from `SINCE_STATE_SEED`.
+
+### Exact next implementation work
+
+1. Inspect the full raw-event recorder/replay schema and test suite in a checkout-capable CI environment. Add expected receive-time bucket cadence, capture-session identity, stable seed lineage and explicit UTC session start/end boundaries.
+2. Implement and hand-verify aggTrade aggressor delta, cumulative delta and UTC session delta across multiple checkpoints; reject duplicate trade IDs, missing buckets, sequence regressions, reconnect gaps, seed changes and incomplete session prefixes.
+3. Extend deterministic fixtures through the real signal decision path for multi-checkpoint BUY and SELL setups. Add false sweep, contradictory CVD, stale event, wide spread, low depth, missing bucket and L2 sequence-gap veto cases.
+4. Build chronological replay evaluation with fixed train/validation/test windows and explicit symbol snapshots. Compare candle-only, aggressor-only, L2-only and combined variants. Include fees, spread, slippage, LIMIT non-fill/partial-fill and funding only for verified derivatives data. Report sample counts, expectancy, profit factor and drawdown only when actual outcomes support them.
+5. Keep dynamic Spot discovery and the rotating 20-symbol live sample rate-limited until endpoint-weight and runtime evidence justify expansion. Continue to label it sampled coverage, not full-universe-per-run.
+6. Re-test USDⓈ-M access from an independently permitted runner/provider. Keep Futures unavailable when HTTP 451 persists, and do not advertise COIN-M support.
+7. Require final-head CI, complete diff/security review, current-main base, mergeability and post-merge checks before merging any signal-engine code. Preserve paper/read-only safety.
+
+### Exact outcome of this run
+
+- Added this current-main audit to the durable progress document on a new branch from the observed latest main commit.
+- No production code or strategy settings changed; no signal fabricated; no order placed.
+- The C44 signal-engine milestone remains incomplete.

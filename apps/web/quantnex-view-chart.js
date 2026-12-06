@@ -1,5 +1,6 @@
 (() => {
 "use strict";
+let tvChart=null;
 const $=id=>document.getElementById(id),host=$("qxChartHost");
 if(!host||typeof apiRequest!=="function")return;
 const palette={bull:"#22c997",bear:"#f05d68",fvg:"#4a9cff",ob:"#c18cff",breaker:"#f4b860",sr:"#e6c85c"};
@@ -39,7 +40,7 @@ function calcIndicators(){
  return indicatorCache;
 }
 function visible(){const end=candles.length,start=Math.max(0,Math.min(end-1,view.start)),count=Math.max(20,Math.min(view.count,end-start));return{start:Math.max(0,end-count-view.start),end:Math.max(0,end-view.start),count};}
-function setupCanvas(){host.replaceChildren();canvas=document.createElement("canvas");canvas.className="qx-native-chart-canvas";canvas.setAttribute("role","img");canvas.setAttribute("aria-label","QUANTNEX first-party live candlestick chart");host.append(canvas);ctx=canvas.getContext("2d");
+function setupCanvas(){if(window.QxTv&&QxTv.available()){tvChart?.destroy();tvChart=QxTv.create();tvChart.mount(host);return;}host.replaceChildren();canvas=document.createElement("canvas");canvas.className="qx-native-chart-canvas";canvas.setAttribute("role","img");canvas.setAttribute("aria-label","QUANTNEX first-party live candlestick chart");host.append(canvas);ctx=canvas.getContext("2d");
  QxChartKit.attachPinch(canvas,{getCount:()=>view.count,onStart:()=>{view.drag=null;pendingDrawing=null;},onEnd:()=>draw(),zoomTo:(target,px)=>{const r=canvas.getBoundingClientRect(),plotW=r.width-priceAxisWidth(r.width)-12;QxChartKit.zoomAround(view,candles.length,target/view.count,Math.max(0,Math.min(1,(px-12)/plotW)),{max:maxBars()});scheduleDraw();}});
  chartControls=QxChartKit.mountControls(host,{zoomIn:()=>zoomBy(.8),zoomOut:()=>zoomBy(1.25),fit:()=>fit(),latest:()=>{view.start=0;draw();}});resize?.disconnect();resize=new ResizeObserver(draw);resize.observe(host);canvas.addEventListener("pointerdown",pointerDown);canvas.addEventListener("pointermove",pointerMove);canvas.addEventListener("pointerup",pointerUp);canvas.addEventListener("pointercancel",pointerUp);canvas.addEventListener("pointerleave",()=>{if(!view.drag){view.crosshair=null;draw();}});canvas.addEventListener("wheel",wheel,{passive:false});canvas.addEventListener("dblclick",()=>fit());}
 function dimensions(){const r=host.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2),width=Math.max(1,Math.floor(r.width*d)),height=Math.max(1,Math.floor(r.height*d));if(canvas.width!==width)canvas.width=width;if(canvas.height!==height)canvas.height=height;const cssWidth=r.width+"px",cssHeight=r.height+"px";if(canvas.style.width!==cssWidth)canvas.style.width=cssWidth;if(canvas.style.height!==cssHeight)canvas.style.height=cssHeight;ctx.setTransform(d,0,0,d,0,0);return{w:r.width,h:r.height};}
@@ -48,6 +49,7 @@ function heikin(rows){let po=null,pc=null;return rows.map(c=>{const close=(c.ope
 function priceAxisWidth(width){return window.QxChartKit?window.QxChartKit.axisWidth():Math.min(132,Math.max(84,width*.13));}
 const maxBars=()=>Math.max(120,Math.min(1200,candles.length));
 function draw(){
+ if(tvChart&&tvChart.active()){tvChart.render(candles);return;}
  if(!canvas||!ctx)return;
  const{w,h}=dimensions();ctx.clearRect(0,0,w,h);ctx.fillStyle=chartBg();ctx.fillRect(0,0,w,h);
  if(!candles.length){ctx.fillStyle=textColor();ctx.font="13px system-ui";ctx.fillText("Waiting for market candles…",24,36);return;}

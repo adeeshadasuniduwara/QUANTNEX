@@ -86,7 +86,7 @@ assert.match(css, /\.web-update-dialog/, "The update dialog must have dedicated 
 
 console.log("QUANTNEX automatic update and private Telegram notification checks passed.");
 
-assert.doesNotMatch(html, /(?:cdn\.jsdelivr\.net|unpkg\.com)\/.*lightweight-charts/, "QUANTNEX VIEW must not load an external TradingView chart engine");
+assert.match(html, /cdn\.jsdelivr\.net\/npm\/lightweight-charts@4\.2\.3\//, "QUANTNEX VIEW must load only the pinned Lightweight Charts build");
 assert.match(nativeChart, /new WebSocket\(socketUrl\)/, "Native chart must open the selected market-specific live stream.");
 assert.match(nativeChart, /marketType==="BINANCE_USDM_FUTURES"\?"wss:\/\/fstream\.binance\.com\/ws\//, "Futures chart must use the USDⓈ-M WebSocket host.");
 assert.match(nativeChart, /stream\.binance\.com:9443\/ws\//, "Spot chart must retain the Binance Spot WebSocket host.");

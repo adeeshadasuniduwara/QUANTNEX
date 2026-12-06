@@ -1407,6 +1407,72 @@ def set_telegram_report_settings(payload: dict, user: User = Depends(local_works
     db.commit()
     return {"enabled":enabled,"schedule":"20:00","timezone":"Asia/Colombo","telegram_connected":connected}
 
+@app.post("/api/v1/telegram/chart-signal")
+async def send_chart_signal_to_telegram(payload: dict, user: User = Depends(local_workspace), db: Session = Depends(get_db)):
+    """Send a chart screenshot with a signal caption to the connected Telegram chat.
+
+    Credentials stay on this laptop; the browser only sends the PNG and caption text.
+    Duplicate signals and over-frequent sends are refused before anything reaches Telegram.
+    """
+    import base64, hashlib
+    from . import telegram_alerts
+    from .telegram_worker import _claim_telegram_delivery, _finish_telegram_delivery
+    png_b64 = payload.get("png_base64")
+    caption = payload.get("caption")
+    dedupe = payload.get("dedupe_key")
+    if not isinstance(png_b64, str) or len(png_b64) > 2_000_000:
+        raise HTTPException(status_code=422, detail="Chart image is missing or too large (max 1.5 MB).")
+    if not isinstance(caption, str) or not caption.strip() or len(caption) > 1000:
+        raise HTTPException(status_code=422, detail="Caption must contain 1–1000 characters.")
+    if not isinstance(dedupe, str) or not dedupe.strip() or len(dedupe) > 200:
+        raise HTTPException(status_code=422, detail="dedupe_key is required (max 200 characters).")
+    try:
+        png = base64.b64decode(png_b64, validate=True)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="Chart image is not valid base64.")
+    if not png.startswith(b"\x89PNG"):
+        raise HTTPException(status_code=422, detail="Chart image must be a PNG.")
+    token_enc = _preference(db, user.id, "telegram_bot_token_enc")
+    chat_id = _preference(db, user.id, "telegram_chat_id")
+    if not token_enc or not chat_id:
+        raise HTTPException(status_code=409, detail="Connect your Telegram bot first.")
+    try:
+        token = decrypt_secret(token_enc)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    flags = telegram_alerts.parse_settings(_preference(db, user.id, "telegram_alert_categories", "{}"))
+    if not flags.get("SIGNAL", False):
+        return {"ok": True, "sent": False, "reason": "signal_alerts_off"}
+    delivery_key = "chart-signal:" + hashlib.sha256(dedupe.encode()).hexdigest()[:32]
+    if not _claim_telegram_delivery(db, user.id, delivery_key):
+        return {"ok": True, "sent": False, "reason": "duplicate"}
+    global _chart_signal_limiter
+    if "_chart_signal_limiter" not in globals() or _chart_signal_limiter is None:
+        _chart_signal_limiter = telegram_alerts.AlertLimiter()
+    if not _chart_signal_limiter.allow("SIGNAL", flags):
+        _finish_telegram_delivery(db, user.id, delivery_key, False)
+        return {"ok": True, "sent": False, "reason": "rate_limited"}
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.post(
+                "https://api.telegram.org/bot" + token + "/sendPhoto",
+                data={"chat_id": chat_id, "caption": telegram_alerts.redact(caption.strip())[:1000]},
+                files={"photo": ("signal.png", png, "image/png")},
+            )
+            data = response.json()
+        if response.status_code >= 400 or not data.get("ok"):
+            _finish_telegram_delivery(db, user.id, delivery_key, False)
+            raise HTTPException(status_code=502, detail="Telegram rejected the chart image. Check bot permissions and chat ID.")
+        _finish_telegram_delivery(db, user.id, delivery_key, True)
+        return {"ok": True, "sent": True, "message_id": data.get("result", {}).get("message_id")}
+    except httpx.HTTPError:
+        _finish_telegram_delivery(db, user.id, delivery_key, False)
+        raise HTTPException(status_code=502, detail="Could not reach Telegram.")
+
+
+_chart_signal_limiter = None
+
+
 @app.post("/api/v1/telegram/notify")
 async def notify_connected_telegram(payload: dict, user: User = Depends(local_workspace), db: Session = Depends(get_db)):
     message=payload.get("message")

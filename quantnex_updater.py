@@ -153,8 +153,6 @@ def _load_state(root: Path) -> dict:
 
 
 def _save_state(root: Path, sha: str, previous_commit_sha: str | None = None) -> None:
-    path = root / STATE_RELATIVE
-    path.parent.mkdir(parents=True, exist_ok=True)
     state = {
         "commit_sha": sha,
         "version": "main@" + sha[:7],
@@ -163,9 +161,14 @@ def _save_state(root: Path, sha: str, previous_commit_sha: str | None = None) ->
     if _valid_sha(previous_commit_sha):
         state["previous_commit_sha"] = previous_commit_sha
         state["compare_url"] = f"https://github.com/{REPOSITORY}/compare/{previous_commit_sha}...{sha}"
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    os.replace(temporary, path)
+
+    # The profile copy is authoritative and survives source deletion. Keep a
+    # small legacy mirror for older Web clients/tests and backward compatibility.
+    for path in (root / STATE_RELATIVE, root / "data" / "quantnex_update_state.json"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        os.replace(temporary, path)
 
 
 def _bootstrap_snapshot(root: Path, latest_sha: str) -> dict:

@@ -294,14 +294,14 @@ function connectLive(){
  staleWatchdog=setInterval(()=>{if(!document.hidden&&ws&&ws.readyState===WebSocket.OPEN&&lastFeedMessageAt&&Date.now()-lastFeedMessageAt>30000){feedState="reconnecting";setStatus("LIVE FEED STALE · RECONNECTING","error");try{ws.close();}catch{}}},10000);
 }
 function scheduleReconnect(){if(retry)return;const delay=Math.min(30000,1000*Math.pow(2,Math.min(reconnectAttempts,5)));reconnectAttempts=Math.min(reconnectAttempts+1,6);const p=$("qaChartProvider");if(p)p.textContent="Feed: reconnecting in "+Math.ceil(delay/1000)+"s · attempt "+reconnectAttempts;retry=setTimeout(()=>{retry=null;if(!document.hidden)connectLive();},delay);}
-async function loadHistory(){
+async function loadHistory(limit=1000){
  if(!isChartViewActive())return;
  const pick=selected(),key=pick.marketType+"|"+pick.symbol+"|"+pick.interval;
  if(historyRequests.has(key))return historyRequests.get(key);
  const request=(async()=>{
   try{
    const endpoint=pick.marketType==="BINANCE_USDM_FUTURES"?"/api/v1/charts/futures/candles":"/api/v1/charts/candles";
-   const bars=await apiRequest(endpoint+"?symbol="+encodeURIComponent(pick.symbol)+"&interval="+encodeURIComponent(pick.interval)+"&limit=1000");
+   const bars=await apiRequest(endpoint+"?symbol="+encodeURIComponent(pick.symbol)+"&interval="+encodeURIComponent(pick.interval)+"&limit="+Math.max(100,Math.min(1000,Number(limit)||1000)));
    if(!isChartViewActive()||selected().symbol!==pick.symbol||selected().interval!==pick.interval)return;
    const rows=(bars.candles||[]).map(c=>({...c,time:stamp(c.time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume||0)}))
     .filter(c=>c.time!==null&&[c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)&&c.open>0&&c.high>0&&c.low>0&&c.close>0&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)&&c.volume>=0)
@@ -345,7 +345,7 @@ async function refreshRawCaptureStatus(){
   target.dataset.state=error?"error":"ok";
  }catch(error){target.textContent="RAW ARCHIVE STATUS UNAVAILABLE · "+String(error.message||error).slice(0,80);target.dataset.state="error";}
 }
-async function refresh(){if(!isChartViewActive())return;const pick=selected(),ticker=$("qaChartTicker");if(ticker)ticker.textContent=chartTicker(pick.symbol,pick.marketType);loadDrawings();candles=[];candleRevision++;analysis=null;tradePlan=null;view.start=0;view.count=120;view.priceZoom=1;view.priceShift=0;reconnectAttempts=0;stopFeed();feedState=pick.symbol==="XAUUSD"?"polling":"connecting";setStatus("PREPARING "+pick.symbol+" · "+pick.interval.toUpperCase());setChartLoading("Restoring chart and connecting to "+pick.symbol+"…",true);const cached=restoreCandleCache(pick);if(!cached)draw();if(pick.symbol!=="XAUUSD")connectLive();else setChartLoading("Connecting to configured Gold data provider…",!cached);const history=loadHistory();if(pick.symbol==="XAUUSD"){history.finally(()=>{if(!candles.length)setChartLoading("Gold history requires an active MT5 or Twelve Data provider",true);});await loadGoldQuote();}await history;}
+async function refresh(){if(!isChartViewActive())return;const pick=selected(),ticker=$("qaChartTicker");if(ticker)ticker.textContent=chartTicker(pick.symbol,pick.marketType);loadDrawings();candles=[];candleRevision++;analysis=null;tradePlan=null;view.start=0;view.count=120;view.priceZoom=1;view.priceShift=0;reconnectAttempts=0;stopFeed();feedState=pick.symbol==="XAUUSD"?"polling":"connecting";setStatus("PREPARING "+pick.symbol+" · "+pick.interval.toUpperCase());setChartLoading("Restoring chart and connecting to "+pick.symbol+"…",true);const cached=restoreCandleCache(pick);if(!cached)draw();if(pick.symbol!=="XAUUSD")connectLive();else setChartLoading("Connecting to configured Gold data provider…",!cached);const history=loadHistory(200);if(pick.symbol==="XAUUSD"){history.finally(()=>{if(!candles.length)setChartLoading("Gold history requires an active MT5 or Twelve Data provider",true);});await loadGoldQuote();}await history;if(candles.length>=200)loadHistory(1000);}
 function rebuild(){draw();}
 $("qaMarketType")?.addEventListener("change",async()=>{await loadChartMarkets(false);saveChartSelection();refresh();});
 $("qaSymbol")?.addEventListener("change",()=>{saveChartSelection();refresh();});

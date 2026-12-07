@@ -12,8 +12,8 @@ function normalize(data,market){
  const clean=rows=>(Array.isArray(rows)?rows:[]).map(x=>({price:Number(x.price),quantity:Number(x.quantity)})).filter(x=>Number.isFinite(x.price)&&x.price>0&&Number.isFinite(x.quantity)&&x.quantity>0);
  const bidRows=clean(bids),askRows=clean(asks);
  const buy=Number(flow?.buy_volume),sell=Number(flow?.sell_volume),delta=Number(flow?.delta);
- const ready=spot?data.signal_ready===true:(data.signal_ready===true&&data.sequence_valid===true&&data.depth_ready===true);
- return {symbol:data.symbol,market,ready,bids:bidRows,asks:askRows,buy,sell,delta,tradeCount:Number(flow?.trade_count),tradeAge:Number(spot?flow?.trade_data_age_seconds:data.trade_age_seconds),depthAge:Number(spot?liq?.depth_age_seconds:data.depth_age_seconds),mid:spot&&liq?.best_bid&&liq?.best_ask?(Number(liq.best_bid)+Number(liq.best_ask))/2:Number(data.mark_price)||((bidRows[0]?.price||0)+(askRows[0]?.price||0))/2,scope:flow?.session_delta_scope||flow?.cvd_scope||flow?.coverage||"OBSERVED WINDOW"};
+ const depthReady=spot?data.depth_ready===true:(data.depth_ready===true&&data.sequence_valid===true);\n const ready=depthReady&&(spot?data.trade_flow_ready===true:data.trade_flow_ready===true);
+ return {symbol:data.symbol,market,ready,depthReady,bids:bidRows,asks:askRows,buy,sell,delta,tradeCount:Number(flow?.trade_count),tradeAge:Number(spot?flow?.trade_data_age_seconds:data.trade_age_seconds),depthAge:Number(spot?liq?.depth_age_seconds:data.depth_age_seconds),mid:spot&&liq?.best_bid&&liq?.best_ask?(Number(liq.best_bid)+Number(liq.best_ask))/2:Number(data.mark_price)||((bidRows[0]?.price||0)+(askRows[0]?.price||0))/2,scope:flow?.session_delta_scope||flow?.cvd_scope||flow?.coverage||"OBSERVED WINDOW"};
 }
 function median(a){if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]||0;}
 function walls(rows,threshold){const med=median(rows.map(x=>x.quantity));return rows.map(x=>({...x,notional:x.price*x.quantity,large:med>0&&x.quantity>=med*threshold})).sort((a,b)=>b.notional-a.notional);}
@@ -47,7 +47,7 @@ function render(data){
  table("qaLiquidityBidWalls",bids.filter(x=>x.large));table("qaLiquidityAskWalls",asks.filter(x=>x.large));
  const maxBid=bids[0],maxAsk=asks[0],k=$("qaLiquidityKpis");
  if(k){k.replaceChildren();[["Largest bid wall",maxBid?fmt(maxBid.price,8)+" · "+fmt(maxBid.quantity,5):"—"],["Largest ask wall",maxAsk?fmt(maxAsk.price,8)+" · "+fmt(maxAsk.quantity,5):"—"],["Observed delta",Number.isFinite(data.delta)?(data.delta>0?"+":"")+fmt(data.delta,5):"—"],["Absorption",data.ready?"SCANNING":"NOT READY"]].forEach(([a,b])=>{const art=document.createElement("article"),s=document.createElement("span"),v=document.createElement("strong");s.textContent=a;v.textContent=b;art.append(s,v);k.append(art);});}
- const overlay={symbol:data.symbol,market:data.market,ready:data.ready,bids:data.bids,asks:data.asks,threshold,intensity:Number($("qaLiquidityIntensity")?.value)||3,showWalls:$("qaLiquidityWalls")?.checked!==false};
+ const overlay={symbol:data.symbol,market:data.market,ready:data.depthReady,bids:data.bids,asks:data.asks,threshold,intensity:Number($("qaLiquidityIntensity")?.value)||3,showWalls:$("qaLiquidityWalls")?.checked!==false};
  window.quantnexAdvancedSetLiquidityOverlay?.(overlay);
  renderSetup(data,bids,asks);
  const prov=$("qaLiquidityProvenance");if(prov)prov.textContent=(data.ready?"LIVE · sequence-validated depth + observed aggregate trades":"DATA NOT READY · "+(data.reason||"stream warming up"))+" · "+data.scope+" · depth age "+fmt(data.depthAge,2)+"s · trade age "+fmt(data.tradeAge,2)+"s. Displayed orders are not executed volume.";
@@ -62,7 +62,7 @@ async function poll(){
   if(symbol!==($("qaSymbol")?.value||"BTCUSDT")||market!==($("qaMarketType")?.value||"BINANCE_SPOT"))return;
   const data=normalize(raw,market);data.reason=raw.reason||raw.last_error||raw.status;
   if(!data.bids.length||!data.asks.length||!Number.isFinite(data.mid)||data.mid<=0){setStatus("WAITING · VALIDATED DEPTH NOT READY","loading");window.quantnexAdvancedSetLiquidityOverlay?.(null);return;}
-  if(!data.ready){setStatus("DEGRADED · "+String(data.reason||"STREAM NOT READY").replaceAll("_"," "),"error");}else setStatus("LIVE · SEQUENCE-VALIDATED "+(market==="BINANCE_SPOT"?"SPOT":"USDⓈ-M"),"live");
+  if(!data.depthReady){setStatus("DEPTH NOT READY · "+String(data.reason||"WAITING FOR SEQUENCE").replaceAll("_"," "),"error");}else if(!data.ready){setStatus("LIVE DEPTH · TRADE FLOW WARMING","loading");}else setStatus("LIVE · SEQUENCE-VALIDATED "+(market==="BINANCE_SPOT"?"SPOT":"USDⓈ-M"),"live");
   render(data);
  }catch(error){setStatus("FEED UNAVAILABLE · "+String(error.message||error).slice(0,70),"error");window.quantnexAdvancedSetLiquidityOverlay?.(null);}
  finally{busy=false;}

@@ -14,22 +14,25 @@ import urllib.error
 import urllib.request
 import webbrowser
 
+from quantnex_paths import ensure_user_data_layout, get_user_data_dir
+
 ROOT = Path(__file__).resolve().parent
+USER_DATA_DIR = ensure_user_data_layout(get_user_data_dir())
 BACKEND = ROOT / "backend"
 WEB_SERVER = ROOT / "apps" / "web" / "quantnex_local_server.py"
 VENV_DIR = BACKEND / ".venv"
 VENV_PYTHON = VENV_DIR / (Path("Scripts") / "python.exe" if os.name == "nt" else Path("bin") / "python")
-LOG_FILE = ROOT / "logs" / "launcher.log"
+LOG_FILE = USER_DATA_DIR / "logs" / "launcher.log"
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PROCESSES: list[tuple[str, subprocess.Popen]] = []
 UPDATE_INTERVAL_SECONDS = 5 * 60
 UPDATE_JITTER_SECONDS = 120
-UPDATE_SCHEDULE_FILE = ROOT / "data" / "updates" / "last_scheduled_check.json"
-UPDATE_REQUEST_FILE = ROOT / "data" / "updates" / "check_requested.json"
-UPDATE_PROGRESS_FILE = ROOT / "data" / "updates" / "check_in_progress.json"
-UPDATE_ERROR_FILE = ROOT / "data" / "updates" / "check_error.json"
-UPDATE_ROLLBACK_MARKER = ROOT / "data" / "updates" / "last_update.json"
-UPDATE_CONFIRMED_MARKER = ROOT / "data" / "updates" / "source_update_confirmed.json"
+UPDATE_SCHEDULE_FILE = USER_DATA_DIR / "updates" / "last_scheduled_check.json"
+UPDATE_REQUEST_FILE = USER_DATA_DIR / "updates" / "check_requested.json"
+UPDATE_PROGRESS_FILE = USER_DATA_DIR / "updates" / "check_in_progress.json"
+UPDATE_ERROR_FILE = USER_DATA_DIR / "updates" / "check_error.json"
+UPDATE_ROLLBACK_MARKER = USER_DATA_DIR / "updates" / "last_update.json"
+UPDATE_CONFIRMED_MARKER = USER_DATA_DIR / "updates" / "source_update_confirmed.json"
 
 
 class Tee:
@@ -174,7 +177,7 @@ def stop_all() -> None:
 def mark_source_update_confirmed() -> None:
     """Publish the installed SHA only after source reconciliation/startup health succeeds."""
     try:
-        state_path = ROOT / "data" / "quantnex_update_state.json"
+        state_path = USER_DATA_DIR / "updates" / "quantnex_update_state.json"
         state = json.loads(state_path.read_text(encoding="utf-8"))
         sha = str(state.get("commit_sha", "")).lower()
         if len(sha) != 40 or any(char not in "0123456789abcdef" for char in sha):

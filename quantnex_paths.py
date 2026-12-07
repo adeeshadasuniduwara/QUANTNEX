@@ -7,6 +7,7 @@ wallet, bot tokens, settings, journals, or database.
 from __future__ import annotations
 
 import os
+import sqlite3
 from pathlib import Path
 
 APP_FOLDER_NAME = "QUANTNEX"
@@ -55,3 +56,37 @@ def ensure_user_data_layout(root: Path | None = None) -> Path:
 def get_user_config_file(*, create: bool = False) -> Path:
     root = get_user_data_dir(create=create)
     return root / "config" / ".env"
+
+
+
+def migrate_legacy_sqlite_database(destination: Path, candidates: tuple[Path, ...] | list[Path]) -> Path | None:
+    """Copy the first valid legacy SQLite database without deleting its source."""
+    destination = destination.expanduser().resolve()
+    if destination.exists():
+        return None
+    source = next(
+        (Path(item).expanduser().resolve() for item in candidates
+         if Path(item).expanduser().is_file()
+         and Path(item).expanduser().resolve() != destination),
+        None,
+    )
+    if source is None:
+        return None
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".migration-tmp")
+    temporary.unlink(missing_ok=True)
+    try:
+        # SQLite backup() safely captures committed WAL contents too.
+        with sqlite3.connect(str(source), timeout=20) as source_db:
+            source_db.execute("PRAGMA busy_timeout=20000")
+            with sqlite3.connect(str(temporary), timeout=20) as target_db:
+                source_db.backup(target_db, pages=256, sleep=0.05)
+        with sqlite3.connect(str(temporary), timeout=20) as check_db:
+            result = check_db.execute("PRAGMA integrity_check").fetchone()
+        if not result or result[0] != "ok":
+            raise RuntimeError("Legacy QUANTNEX database failed SQLite integrity_check; original data was left untouched.")
+        os.replace(temporary, destination)
+        return source
+    finally:
+        temporary.unlink(missing_ok=True)

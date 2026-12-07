@@ -78,7 +78,6 @@ async function hydrateAlertPreference(){
   // Keep the browser recovery copy available if the local API is offline.
  }
 }
-hydrateAlertPreference();
 async function loadMarketBoard(force=false){
  const now=Date.now();
  if(!force&&marketBoardCache&&now-marketBoardFetchedAt<5000)return marketBoardCache;
@@ -249,7 +248,7 @@ function init(){
  navLinks.forEach(link=>link.addEventListener("click",()=>{navLinks.forEach(item=>{item.classList.remove("active");item.removeAttribute("aria-current");});link.classList.add("active");link.setAttribute("aria-current","location");}));
  window.addEventListener("hashchange",syncActiveNav);
  syncActiveNav();
- alerts=loadAlerts();renderAlerts();
+ alerts=loadAlerts();renderAlerts();hydrateAlertPreference();
  if($("watchlistRefresh")){$("watchlistRefresh").addEventListener("click",()=>refreshWatchlist(true));refreshWatchlist();}
  if($("forexDeskRefresh")){$("forexDeskRefresh").addEventListener("click",()=>renderDeskCards("forexDeskCards","forexDeskStatus","forex",true));renderDeskCards("forexDeskCards","forexDeskStatus","forex");}
  if($("cryptoDeskRefresh")){$("cryptoDeskRefresh").addEventListener("click",()=>renderDeskCards("cryptoDeskCards","cryptoDeskStatus","crypto",true));renderDeskCards("cryptoDeskCards","cryptoDeskStatus","crypto");}

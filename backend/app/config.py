@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 from dotenv import load_dotenv
@@ -16,6 +17,17 @@ from quantnex_paths import ensure_user_data_layout, get_user_data_dir, get_user_
 USER_DATA_DIR = ensure_user_data_layout(get_user_data_dir())
 USER_ENV_FILE = get_user_config_file()
 LEGACY_ENV_FILE = BACKEND_ROOT / ".env"
+
+# Preserve legacy secrets even when the backend is launched directly without
+# the standard bootstrap/launcher path.
+if not USER_ENV_FILE.exists() and LEGACY_ENV_FILE.is_file():
+    USER_ENV_FILE.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(LEGACY_ENV_FILE, USER_ENV_FILE)
+    if os.name != "nt":
+        try:
+            USER_ENV_FILE.chmod(0o600)
+        except OSError:
+            pass
 
 # The user profile copy wins. The old source-folder .env is read only as a
 # one-time compatibility fallback for installations upgrading from older builds.

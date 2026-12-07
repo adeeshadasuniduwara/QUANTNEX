@@ -1792,6 +1792,81 @@ def usdm_order_flow_snapshot(symbol: str, user: User = Depends(local_workspace))
     }
 
 
+_LIQ_PREV_BOOK: dict = {}
+_LIQ_EVENTS: dict = {}
+
+
+@app.get("/api/v1/liquidity/{symbol}")
+async def liquidity_intelligence(symbol: str, timeframe: str = "5m", user: User = Depends(local_workspace)):
+    """Liquidity heatmap, large-order events, zones, absorption and scalp candidates from validated Futures data."""
+    import time as _time
+    from .binance_usdm_order_flow_manager import get_binance_usdm_order_flow_manager, UsdmStreamError
+    from .binance_usdm_market_data import fetch_binance_usdm_candles, BinanceUsdMDataError
+    from . import liquidity_intel as li
+    normalized = str(symbol or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{3,20}", normalized):
+        raise HTTPException(status_code=422, detail="Symbol format is invalid.")
+    if timeframe not in {"1m", "5m", "15m"}:
+        raise HTTPException(status_code=422, detail="Liquidity view supports 1m, 5m or 15m.")
+    try:
+        book = get_binance_usdm_order_flow_manager().get_snapshot(normalized, depth=200)
+    except UsdmStreamError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    depth_age = book.get("depth_age_seconds")
+    trade_age = book.get("trade_age_seconds")
+    if book.get("sequence_valid") is True and isinstance(depth_age, (int, float)) and depth_age <= 5:
+        data_status = "LIVE"
+    elif book.get("sequence_valid") is True and isinstance(depth_age, (int, float)) and depth_age <= 15:
+        data_status = "DELAYED"
+    else:
+        data_status = "DISCONNECTED"
+    if data_status == "DISCONNECTED":
+        return {"symbol": normalized, "data_status": data_status, "reason": "Validated order book is not fresh.",
+                "execution_enabled": False, "provenance": li.PROVENANCE}
+    try:
+        candles = await fetch_binance_usdm_candles(normalized, timeframe, 300)
+    except (BinanceUsdMDataError, Exception):
+        candles = []
+    prev_book = _LIQ_PREV_BOOK.get(normalized)
+    stream = get_binance_usdm_order_flow_manager().streams.get(normalized)
+    trades = list(getattr(stream, "recent_trades", []) or [])
+    events = li.large_order_events(prev_book, book, recent_trades=trades)
+    _LIQ_PREV_BOOK[normalized] = book
+    history = _LIQ_EVENTS.setdefault(normalized, [])
+    history.extend(events)
+    del history[:-400]
+    now_ms = int(_time.time() * 1000)
+    price = None
+    if book.get("last_trade") and book["last_trade"].get("price") is not None:
+        price = float(book["last_trade"]["price"])
+    eq = li.equal_levels(candles) if candles else {"status": "NO_CANDLES", "equal_highs": [], "equal_lows": []}
+    pd = li.previous_day_levels(candles, datetime.now(timezone.utc).strftime("%Y-%m-%d")) if candles else {"status": "NO_CANDLES"}
+    bsl = [{"price": z["price"], "kind": "EQUAL_HIGHS"} for z in eq.get("equal_highs", [])]
+    ssl = [{"price": z["price"], "kind": "EQUAL_LOWS"} for z in eq.get("equal_lows", [])]
+    if pd.get("status") == "OK":
+        bsl.append({"price": pd["high"], "kind": "PREVIOUS_DAY_HIGH"})
+        ssl.append({"price": pd["low"], "kind": "PREVIOUS_DAY_LOW"})
+    if candles:
+        bsl.append({"price": max(float(c["high"]) for c in candles[-80:]), "kind": "RECENT_HIGH"})
+        ssl.append({"price": min(float(c["low"]) for c in candles[-80:]), "kind": "RECENT_LOW"})
+    absorb = li.absorption(trades, book, window_ms=60_000, now_ms=now_ms, price=price or 0.0) if price else {"status": "NO_PRICE", "signal": None}
+    flow = book.get("trade_flow_60s") or {}
+    setup = li.scalp_setup(candles, {"bsl": bsl, "ssl": ssl}, absorb, flow.get("delta"), price or 0.0) if candles and price else {"status": "NO_SETUP", "setups": []}
+    return {
+        "market_type": "BINANCE_USDM_FUTURES", "symbol": normalized, "timeframe": timeframe,
+        "data_status": data_status, "depth_age_seconds": depth_age, "trade_age_seconds": trade_age,
+        "book_depth_levels": {"bids": len(book.get("bids") or []), "asks": len(book.get("asks") or [])},
+        "heatmap": li.heatmap_tiers(book, depth=200),
+        "imbalance": li.book_imbalance(book), **li.largest_walls(book, depth=200),
+        "large_order_events": history[-60:], "spoof_flags": li.spoof_flags(history),
+        "zones": {"bsl": bsl, "ssl": ssl, "equal_levels": eq, "previous_day": pd},
+        "absorption": absorb, "delta": {"trade_flow_60s": flow, "cvd": book.get("cvd"), "session_delta": (book.get("cvd") or {}).get("session_delta")},
+        "setups": setup, "provenance": li.PROVENANCE,
+        "execution_enabled": False,
+        "disclaimer": "Displayed order-book liquidity and observed trades only. Not confirmed institutional positions. Setups are research candidates, not instructions.",
+    }
+
+
 @app.get("/api/v1/order-flow/futures/{symbol}/derivatives")
 async def usdm_order_flow_derivatives(
     symbol: str, oi_period: str = "5m", oi_limit: int = 30,

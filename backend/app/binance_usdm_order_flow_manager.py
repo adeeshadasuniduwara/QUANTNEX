@@ -255,7 +255,7 @@ class BinanceUsdmOrderFlowManager:
             self._defaults_started = False
             self.client = None
 
-    def get_snapshot(self, symbol):
+    def get_snapshot(self, symbol, depth: int = 20):
         normalized = str(symbol or "").strip().upper()
         if normalized not in self.symbols:
             raise UsdmStreamError(
@@ -271,7 +271,7 @@ class BinanceUsdmOrderFlowManager:
                 "sequence_valid": False,
                 "depth_ready": False,
             }
-        return stream.snapshot()
+        return stream.snapshot(depth=depth)
 
     @staticmethod
     def _snapshot_ready(snapshot) -> bool:

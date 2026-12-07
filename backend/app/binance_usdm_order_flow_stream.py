@@ -399,7 +399,8 @@ class BinanceUsdmOrderFlowStream:
             await asyncio.gather(receiver, return_exceptions=True)
             raise
 
-    def snapshot(self):
+    def snapshot(self, depth: int = 20):
+        depth = max(5, min(int(depth), 400))
         now = datetime.now(timezone.utc)
         trade_age = (now-self.last_trade_at).total_seconds() if self.last_trade_at else None
         depth_age = (now-self.last_depth_at).total_seconds() if self.last_depth_at else None
@@ -413,8 +414,8 @@ class BinanceUsdmOrderFlowStream:
         sell_volume = sum(trade["quantity"] for trade in recent if trade["buyer_is_maker"])
         total_volume = buy_volume + sell_volume
         delta = buy_volume - sell_volume
-        bids = sorted(self.bids.items(), reverse=True)[:20]
-        asks = sorted(self.asks.items())[:20]
+        bids = sorted(self.bids.items(), reverse=True)[:depth]
+        asks = sorted(self.asks.items())[:depth]
         cvd = self.cvd_state.snapshot()
         trade_window_coverage = (
             "INCOMPLETE_TRADE_ID_GAP" if cvd["gap_detected"]

@@ -30,6 +30,7 @@
 
   function create() {
   var planLines = [];
+  var overlayLines = [];
   var zoneLayer = null, currentPlan = null, lastSentKey = "", lastBarTime = null, lastPlanSig = "";
   var chart = null, host = null, candleSeries = null, volumeSeries = null, emaSeries = {};
   var lastCount = -1, lastFirstTime = null, lastPrecision = null;
@@ -268,6 +269,19 @@
   }
 
   return {
+    priceToY: function (price) { return candleSeries ? candleSeries.priceToCoordinate(price) : null; },
+    plotWidth: function () { return chart ? chart.timeScale().width() : 0; },
+    addOverlayLine: function (price, color, title) {
+      if (!candleSeries) return null;
+      var line = candleSeries.createPriceLine({ price: Number(price), color: color, lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: title || "" });
+      overlayLines.push(line);
+      return line;
+    },
+    clearOverlayLines: function () {
+      overlayLines.forEach(function (l) { try { candleSeries && candleSeries.removePriceLine(l); } catch (e) { /* gone */ } });
+      overlayLines = [];
+    },
+    onRangeChange: function (fn) { if (chart) chart.timeScale().subscribeVisibleLogicalRangeChange(fn); },
     sendNow: function () { return currentPlan ? sendToTelegram(currentPlan) : Promise.resolve({ ok: false, reason: "no_signal" }); },
     setAutoSend: function (on) { try { localStorage.setItem("quantnex.tg.chartSignals", on ? "1" : "0"); } catch (e) { /* storage blocked */ } },
     active: function () { return !!chart; },

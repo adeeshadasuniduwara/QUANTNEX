@@ -196,12 +196,13 @@ function draw(){
   ctx.fillStyle=tick.major?(light?"#0b1320":"#e6edf6"):textColor();
   ctx.fillText(tick.label,tick.x,bottom+20);
  });
- const livePrice=candles.at(-1).close,livePriceY=y(livePrice);
- if(livePriceY>=top&&livePriceY<=bottom)
-  QxChartKit.drawAxisTag(ctx,right+1,livePriceY,axisWidth-2,fmt(livePrice),candles.at(-1).close>=candles.at(-1).open?up:down,"#071018");
+ const livePrice=candles.at(-1).close;
+ if(liveY>=top&&liveY<=bottom)
+  QxChartKit.drawAxisTag(ctx,right+1,liveY,axisWidth-2,fmt(livePrice),candles.at(-1).close>=candles.at(-1).open?up:down,"#071018");
  if(view.crosshair&&view.crosshair.cx>=left&&view.crosshair.cx<=right&&view.crosshair.cy>=top&&view.crosshair.cy<=bottom){
   const crossPrice=unscale(hi-(view.crosshair.cy-top)/plotH*(hi-lo));
-  QxChartKit.drawAxisTag(ctx,right+1,view.crosshair.cy,axisWidth-2,QxChartKit.formatFixed(crossPrice,QxChartKit.priceDecimals(crossPrice)),"#d8e4f2","#071018");
+  const cy=view.crosshair.cy;
+  QxChartKit.drawAxisTag(ctx,right+1,cy,axisWidth-2,QxChartKit.formatFixed(crossPrice,QxChartKit.priceDecimals(crossPrice)),"#d8e4f2","#071018");
   const index=Math.max(0,Math.min(rows.length-1,Math.round((view.crosshair.cx-left)/(plotW/plotSlots)-.5)));
   const timeText=QxChartKit.fullTime(rows[index].time);
   ctx.font="600 11px system-ui";const timeWidth=ctx.measureText(timeText).width+16;

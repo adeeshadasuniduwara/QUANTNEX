@@ -134,7 +134,6 @@ function draw(){
  if(liveY>=top&&liveY<=bottom){
   const liveColor=last.close>=last.open?up:down;
   ctx.strokeStyle=liveColor;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(left,liveY);ctx.lineTo(right,liveY);ctx.stroke();ctx.setLineDash([]);
-  QxChartKit.drawAxisTag(ctx,right+1,liveY,axisWidth-2,fmt(last.close),liveColor,"#071018");
  }
  let hoverIndex=rows.length-1;
  if(view.crosshair){
@@ -143,7 +142,6 @@ function draw(){
    const index=Math.max(0,Math.min(rows.length-1,Math.round((cx-left)/(plotW/plotSlots)-.5))),bar=rows[index],sx=x(index),crossPrice=unscale(hi-(cy-top)/plotH*(hi-lo));
    hoverIndex=index;
    ctx.strokeStyle="rgba(190,205,225,.65)";ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(sx,top);ctx.lineTo(sx,bottom);ctx.moveTo(left,cy);ctx.lineTo(right,cy);ctx.stroke();ctx.setLineDash([]);
-   QxChartKit.drawAxisTag(ctx,right+1,cy,axisWidth-2,QxChartKit.formatFixed(crossPrice,QxChartKit.priceDecimals(crossPrice)),"#d8e4f2","#071018");
    ctx.save();ctx.font="600 11px system-ui";const label=timeLabel(bar.time),tw=ctx.measureText(label).width+16,tx=Math.max(left,Math.min(right-tw,sx-tw/2));ctx.fillStyle="#d8e4f2";QxChartKit.roundRect(ctx,tx,bottom+4,tw,20,3);ctx.fill();ctx.fillStyle="#071018";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,tx+tw/2,bottom+14.5);ctx.restore();
   }
  }
@@ -153,6 +151,47 @@ function draw(){
  if($("qxChartChange")){$("qxChartChange").textContent=(change>=0?"+":"")+change.toFixed(2)+"% visible range · "+candles.length+" candles";$("qxChartChange").dataset.direction=change>=0?"up":"down";}
  chartControls?.setLatestVisible(view.start>2);
  renderIndicatorPanels(ind);
+
+ // Repaint both axes last so drawings/overlays can never cover the labels.
+ ctx.save();
+ ctx.fillStyle=light?"#eef2f7":"#0c131d";
+ ctx.fillRect(right,top,axisWidth,bottom-top);
+ ctx.fillRect(left,bottom,plotW,h-bottom);
+ ctx.strokeStyle=light?"rgba(50,65,85,.35)":"rgba(160,180,205,.3)";
+ ctx.beginPath();ctx.moveTo(right,top);ctx.lineTo(right,bottom);ctx.lineTo(w,bottom);ctx.stroke();
+ ctx.font="600 11px system-ui";ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillStyle=textColor();
+ axisTicks.ticks.forEach(val=>{
+  const yy=y(val);if(yy<top+5||yy>bottom-5)return;
+  ctx.strokeStyle=light?"rgba(50,65,85,.22)":"rgba(160,180,205,.18)";
+  ctx.beginPath();ctx.moveTo(right,yy);ctx.lineTo(right+5,yy);ctx.stroke();
+  ctx.fillStyle=textColor();
+  ctx.fillText(QxChartKit.formatFixed(val,axisTicks.decimals),right+8,yy);
+ });
+ ctx.textAlign="center";ctx.textBaseline="middle";
+ QxChartKit.timeTicks(rows,x,w<520?46:84).forEach(tick=>{
+  const half=ctx.measureText(tick.label).width/2+5;
+  if(tick.x-half<left||tick.x+half>right)return;
+  ctx.strokeStyle=light?"rgba(50,65,85,.3)":"rgba(160,180,205,.28)";
+  ctx.beginPath();ctx.moveTo(tick.x,bottom);ctx.lineTo(tick.x,bottom+5);ctx.stroke();
+  ctx.font=(tick.major?"700 ":"600 ")+"11px system-ui";
+  ctx.fillStyle=tick.major?(light?"#0b1320":"#e6edf6"):textColor();
+  ctx.fillText(tick.label,tick.x,bottom+20);
+ });
+ const livePrice=candles.at(-1).close;
+ if(liveY>=top&&liveY<=bottom)
+  QxChartKit.drawAxisTag(ctx,right+1,liveY,axisWidth-2,fmt(livePrice),candles.at(-1).close>=candles.at(-1).open?up:down,"#071018");
+ if(view.crosshair&&view.crosshair.cx>=left&&view.crosshair.cx<=right&&view.crosshair.cy>=top&&view.crosshair.cy<=bottom){
+  const crossPrice=unscale(hi-(view.crosshair.cy-top)/plotH*(hi-lo));
+  const cy=view.crosshair.cy;
+  QxChartKit.drawAxisTag(ctx,right+1,cy,axisWidth-2,QxChartKit.formatFixed(crossPrice,QxChartKit.priceDecimals(crossPrice)),"#d8e4f2","#071018");
+  const index=Math.max(0,Math.min(rows.length-1,Math.round((view.crosshair.cx-left)/(plotW/plotSlots)-.5)));
+  const timeText=QxChartKit.fullTime(rows[index].time);
+  ctx.font="600 11px system-ui";const timeWidth=ctx.measureText(timeText).width+16;
+  const timeX=Math.max(left,Math.min(right-timeWidth,x(index)-timeWidth/2));
+  ctx.fillStyle="#d8e4f2";QxChartKit.roundRect(ctx,timeX,bottom+4,timeWidth,20,3);ctx.fill();
+  ctx.fillStyle="#071018";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(timeText,timeX+timeWidth/2,bottom+14.5);
+ }
+ ctx.restore();
 }
 function renderIndicatorPanels(ind=calcIndicators()){
  const closes=candles.map(c=>c.close),n=candles.length,tail=a=>a.slice(Math.max(0,n-120)),drawPanel=(id,lines,min,max,refs=[])=>{const el=$(id);if(!el||!el.clientWidth)return;let c=el.querySelector("canvas");if(!c){el.replaceChildren();c=document.createElement("canvas");c.className="qx-indicator-native-canvas";el.append(c);}const w=el.clientWidth||500,h=el.clientHeight||142,d=Math.min(devicePixelRatio||1,2);c.width=w*d;c.height=h*d;c.style.width=w+"px";c.style.height=h+"px";const g=c.getContext("2d");g.scale(d,d);g.fillStyle=chartBg();g.fillRect(0,0,w,h);const pad=8,ww=w-16,hh=h-16;g.strokeStyle="rgba(130,150,175,.18)";g.font="9px system-ui";refs.forEach(v=>{const yy=pad+(max-v)/(max-min)*hh;g.beginPath();g.moveTo(pad,yy);g.lineTo(w-pad,yy);g.stroke();g.fillStyle=textColor();g.fillText(String(v),pad+2,yy-2);});lines.forEach(line=>{const vals=tail(line.values);g.strokeStyle=line.color;g.lineWidth=1.6;g.beginPath();let started=false;vals.forEach((v,i)=>{if(!Number.isFinite(v))return;const xx=pad+i*ww/Math.max(vals.length-1,1),yy=pad+(max-v)/(max-min)*hh;if(!started){g.moveTo(xx,yy);started=true;}else g.lineTo(xx,yy);});g.stroke();});};

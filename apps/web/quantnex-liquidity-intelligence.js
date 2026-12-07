@@ -12,7 +12,8 @@ function normalize(data,market){
  const clean=rows=>(Array.isArray(rows)?rows:[]).map(x=>({price:Number(x.price),quantity:Number(x.quantity)})).filter(x=>Number.isFinite(x.price)&&x.price>0&&Number.isFinite(x.quantity)&&x.quantity>0);
  const bidRows=clean(bids),askRows=clean(asks);
  const buy=Number(flow?.buy_volume),sell=Number(flow?.sell_volume),delta=Number(flow?.delta);
- const depthReady=spot?data.depth_ready===true:(data.depth_ready===true&&data.sequence_valid===true);\n const ready=depthReady&&(spot?data.trade_flow_ready===true:data.trade_flow_ready===true);
+ const depthReady=spot?data.depth_ready===true:(data.depth_ready===true&&data.sequence_valid===true);
+ const ready=depthReady&&(spot?data.trade_flow_ready===true:data.trade_flow_ready===true);
  return {symbol:data.symbol,market,ready,depthReady,bids:bidRows,asks:askRows,buy,sell,delta,tradeCount:Number(flow?.trade_count),tradeAge:Number(spot?flow?.trade_data_age_seconds:data.trade_age_seconds),depthAge:Number(spot?liq?.depth_age_seconds:data.depth_age_seconds),mid:spot&&liq?.best_bid&&liq?.best_ask?(Number(liq.best_bid)+Number(liq.best_ask))/2:Number(data.mark_price)||((bidRows[0]?.price||0)+(askRows[0]?.price||0))/2,scope:flow?.session_delta_scope||flow?.cvd_scope||flow?.coverage||"OBSERVED WINDOW"};
 }
 function median(a){if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]||0;}

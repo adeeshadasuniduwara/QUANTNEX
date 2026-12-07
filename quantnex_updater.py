@@ -14,10 +14,13 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+from quantnex_paths import ensure_user_data_layout, get_user_data_dir
+
 REPOSITORY = "adeeshadasuniduwara/QUANTNEX"
 BRANCH = "main"
-STATE_RELATIVE = Path("data") / "quantnex_update_state.json"
-ROLLBACK_RELATIVE = Path("data") / "updates" / "last_update.json"
+USER_DATA_DIR = ensure_user_data_layout(get_user_data_dir())
+STATE_RELATIVE = USER_DATA_DIR / "updates" / "quantnex_update_state.json"
+ROLLBACK_RELATIVE = USER_DATA_DIR / "updates" / "last_update.json"
 MAX_FILES = 300
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_BYTES = 100 * 1024 * 1024
@@ -27,7 +30,7 @@ SKIP_NAMES = {".env", ".env.local", ".env.production"}
 SAFE_ROOTS = {".github", "apps", "backend", "docs", "scripts", "shared", "services", "tests"}
 SAFE_ROOT_FILES = {"README.md", "README_SI.md", "TODO.md", "FEATURE_STATUS_SI.md",
                    "requirements.txt", "pyproject.toml", "quantnex_updater.py",
-                   "run_quantnex.bat", "run_quantnex_services.py", "run_backend.bat", ".gitignore"}
+                   "run_quantnex.bat", "run_quantnex_services.py", "run_backend.bat", ".gitignore", "quantnex_paths.py"}
 
 
 class UpdateError(RuntimeError):
@@ -122,12 +125,18 @@ def _safe_destination(root: Path, relative: Path) -> Path:
 
 
 def _load_state(root: Path) -> dict:
-    try:
-        state = json.loads((root / STATE_RELATIVE).read_text(encoding="utf-8"))
-        if _valid_sha(state.get("commit_sha")):
-            return state
-    except (OSError, ValueError, AttributeError):
-        pass
+    current_path = root / STATE_RELATIVE
+    legacy_path = root / "data" / "quantnex_update_state.json"
+    for candidate in (current_path, legacy_path):
+        try:
+            state = json.loads(candidate.read_text(encoding="utf-8"))
+            if _valid_sha(state.get("commit_sha")):
+                if candidate != current_path:
+                    current_path.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(candidate, current_path)
+                return state
+        except (OSError, ValueError, AttributeError):
+            pass
     # The Web updater marker is deliberately not reused: historically it tracked
     # only Web files, not the full application source revision.
     try:
@@ -144,8 +153,6 @@ def _load_state(root: Path) -> dict:
 
 
 def _save_state(root: Path, sha: str, previous_commit_sha: str | None = None) -> None:
-    path = root / STATE_RELATIVE
-    path.parent.mkdir(parents=True, exist_ok=True)
     state = {
         "commit_sha": sha,
         "version": "main@" + sha[:7],
@@ -154,9 +161,14 @@ def _save_state(root: Path, sha: str, previous_commit_sha: str | None = None) ->
     if _valid_sha(previous_commit_sha):
         state["previous_commit_sha"] = previous_commit_sha
         state["compare_url"] = f"https://github.com/{REPOSITORY}/compare/{previous_commit_sha}...{sha}"
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    os.replace(temporary, path)
+
+    # The profile copy is authoritative and survives source deletion. Keep a
+    # small legacy mirror for older Web clients/tests and backward compatibility.
+    for path in (root / STATE_RELATIVE, root / "data" / "quantnex_update_state.json"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        os.replace(temporary, path)
 
 
 def _bootstrap_snapshot(root: Path, latest_sha: str) -> dict:
@@ -273,6 +285,10 @@ def rollback_last_update(root: Path) -> bool:
     """Restore the previous source snapshot after the new version fails health checks."""
     root = root.resolve()
     manifest_path = root / ROLLBACK_RELATIVE
+    legacy_manifest_path = root / "data" / "updates" / "last_update.json"
+    if not manifest_path.is_file() and legacy_manifest_path.is_file():
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(legacy_manifest_path, manifest_path)
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         current = _load_state(root).get("commit_sha")
@@ -325,6 +341,10 @@ def confirm_update(root: Path) -> bool:
     """Discard the one-shot rollback marker after both local services pass startup checks."""
     root = root.resolve()
     path = root / ROLLBACK_RELATIVE
+    legacy_path = root / "data" / "updates" / "last_update.json"
+    if not path.is_file() and legacy_path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(legacy_path, path)
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
         if _load_state(root).get("commit_sha") != manifest.get("installed_sha"):
@@ -337,7 +357,7 @@ def confirm_update(root: Path) -> bool:
         return False
 
 
-MANAGED_RELATIVE = Path("data") / "updates" / "managed_source_files.json"
+MANAGED_RELATIVE = USER_DATA_DIR / "updates" / "managed_source_files.json"
 MAX_SNAPSHOT_FILES = 1500
 MAX_SNAPSHOT_BYTES = 100 * 1024 * 1024
 
@@ -376,6 +396,10 @@ def _managed_paths_from_archive(commit_sha: str) -> list[str]:
 
 def _load_managed_paths(root: Path, fallback_sha: str) -> list[str]:
     path = root / MANAGED_RELATIVE
+    legacy_path = root / "data" / "updates" / "managed_source_files.json"
+    if not path.is_file() and legacy_path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(legacy_path, path)
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
         paths = payload.get("paths")

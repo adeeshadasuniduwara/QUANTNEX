@@ -19,9 +19,14 @@ from urllib.parse import urlparse
 
 WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent.parent
-DATA = ROOT / "data"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from quantnex_paths import ensure_user_data_layout, get_user_data_dir
+
+DATA = ensure_user_data_layout(get_user_data_dir())
+LEGACY_DATA = ROOT / "data"
 VERSION_FILE = DATA / "quantnex_web_version.json"
-SOURCE_STATE_FILE = DATA / "quantnex_update_state.json"
+SOURCE_STATE_FILE = DATA / "updates" / "quantnex_update_state.json"
 SUPERVISOR_CHECK_FILE = DATA / "updates" / "check_requested.json"
 SUPERVISOR_PROGRESS_FILE = DATA / "updates" / "check_in_progress.json"
 SUPERVISOR_ERROR_FILE = DATA / "updates" / "check_error.json"
@@ -40,7 +45,7 @@ STATE = {"status": "idle", "message": ""}
 def installed_revision() -> str:
     # Prefer the Web updater marker, then the full-source supervisor marker.
     # ZIP installs managed by run_quantnex_services.py do not create the legacy Web-only marker.
-    for marker in (VERSION_FILE, SOURCE_STATE_FILE):
+    for marker in (VERSION_FILE, SOURCE_STATE_FILE, LEGACY_DATA / "quantnex_web_version.json", LEGACY_DATA / "quantnex_update_state.json"):
         try:
             value = json.loads(marker.read_text(encoding="utf-8")).get("commit_sha", "")
             if re.fullmatch(r"[0-9a-f]{40}", str(value)):
@@ -53,13 +58,18 @@ def installed_revision() -> str:
 def supervisor_update_status() -> dict:
     """Report the real full-source revision instead of placeholder version labels."""
     installed = ""
-    try:
-        state = json.loads(SOURCE_STATE_FILE.read_text(encoding="utf-8"))
-        candidate = str(state.get("commit_sha", ""))
-        if re.fullmatch(r"[0-9a-f]{40}", candidate):
-            installed = candidate
-    except (OSError, ValueError, AttributeError):
-        pass
+    for marker in (SOURCE_STATE_FILE, LEGACY_DATA / "quantnex_update_state.json"):
+        try:
+            state = json.loads(marker.read_text(encoding="utf-8"))
+            candidate = str(state.get("commit_sha", ""))
+            if re.fullmatch(r"[0-9a-f]{40}", candidate):
+                installed = candidate
+                if marker != SOURCE_STATE_FILE and not SOURCE_STATE_FILE.exists():
+                    SOURCE_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(marker, SOURCE_STATE_FILE)
+                break
+        except (OSError, ValueError, AttributeError):
+            pass
     latest = latest_commit()
     details = update_summary(installed, latest) if installed else {
         "changes": [latest["message"]] if latest.get("message") else [],

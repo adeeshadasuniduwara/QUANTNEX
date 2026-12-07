@@ -91,7 +91,7 @@ function draw(){
  if(liquidityOverlayData&&liquidityOverlayData.ready&&$("qaLiquidityHeatmap")?.checked!==false){
   const snap=liquidityOverlayData,levels=[...(snap.bids||[]).map(v=>({...v,side:"bid"})),...(snap.asks||[]).map(v=>({...v,side:"ask"}))];
   const maxQty=Math.max(1,...levels.map(v=>Number(v.quantity)||0)),threshold=Math.max(1,Number(snap.threshold)||3),intensity=Math.max(1,Math.min(5,Number(snap.intensity)||3));
-  const medians={bid:QxChartKit.median?QxChartKit.median((snap.bids||[]).map(v=>Number(v.quantity)||0)):0,ask:QxChartKit.median?QxChartKit.median((snap.asks||[]).map(v=>Number(v.quantity)||0)):0};
+  const med=(rows)=>{const values=rows.map(v=>Number(v.quantity)||0).filter(v=>v>0).sort((a,b)=>a-b);return values.length?values[Math.floor(values.length/2)]:0;};\n  const medians={bid:med(snap.bids||[]),ask:med(snap.asks||[])};
   ctx.save();
   levels.forEach(level=>{
    const price=Number(level.price),qty=Number(level.quantity);if(!Number.isFinite(price)||!Number.isFinite(qty)||qty<=0)return;

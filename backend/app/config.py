@@ -48,6 +48,18 @@ if not _database_setting or _database_setting in _default_database_values:
     _migrate_legacy_database(DATABASE_PATH)
     DATABASE_URL = _sqlite_url(DATABASE_PATH)
     os.environ["DATABASE_URL"] = DATABASE_URL
+elif _database_setting.startswith("sqlite:///"):
+    _configured_path = Path(_database_setting[len("sqlite:///"):].split("?", 1)[0]).expanduser()
+    if str(_configured_path) != ":memory:" and not _configured_path.is_absolute():
+        _legacy_path = (Path.cwd() / _configured_path).resolve()
+        DATABASE_PATH = USER_DATA_DIR / "database" / _legacy_path.name
+        migrate_legacy_sqlite_database(DATABASE_PATH, (_legacy_path,))
+        DATABASE_URL = _sqlite_url(DATABASE_PATH)
+        os.environ["DATABASE_URL"] = DATABASE_URL
+    else:
+        # Explicit absolute database locations and in-memory test databases are
+        # respected; only relative install-bound paths are relocated.
+        DATABASE_URL = _database_setting
 else:
     DATABASE_URL = _database_setting
 

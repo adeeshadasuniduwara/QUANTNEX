@@ -153,7 +153,6 @@ function draw(){
  if(liveY>=top&&liveY<=bottom){
   const liveColor=last.close>=last.open?up:down;
   ctx.strokeStyle=liveColor;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(left,liveY);ctx.lineTo(right,liveY);ctx.stroke();ctx.setLineDash([]);
-  QxChartKit.drawAxisTag(ctx,right+1,liveY,axisWidth-2,fmt(last.close),liveColor,"#071018");
  }
  let hoverIndex=rows.length-1;
  if(view.crosshair){
@@ -162,7 +161,6 @@ function draw(){
    const index=Math.max(0,Math.min(rows.length-1,Math.round((cx-left)/(plotW/plotSlots)-.5))),bar=rows[index],sx=x(index),crossPrice=unscale(hi-(cy-top)/plotH*(hi-lo));
    hoverIndex=index;
    ctx.strokeStyle="rgba(190,205,225,.65)";ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(sx,top);ctx.lineTo(sx,bottom);ctx.moveTo(left,cy);ctx.lineTo(right,cy);ctx.stroke();ctx.setLineDash([]);
-   QxChartKit.drawAxisTag(ctx,right+1,cy,axisWidth-2,QxChartKit.formatFixed(crossPrice,QxChartKit.priceDecimals(crossPrice)),"#d8e4f2","#071018");
    ctx.save();ctx.font="600 11px system-ui";const label=timeLabel(bar.time),tw=ctx.measureText(label).width+16,tx=Math.max(left,Math.min(right-tw,sx-tw/2));ctx.fillStyle="#d8e4f2";QxChartKit.roundRect(ctx,tx,bottom+4,tw,20,3);ctx.fill();ctx.fillStyle="#071018";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,tx+tw/2,bottom+14.5);ctx.restore();
   }
  }

@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import os
-import shutil
-import sqlite3
 import sys
 from pathlib import Path
 from dotenv import load_dotenv
@@ -13,7 +11,7 @@ BACKEND_ROOT = REPOSITORY_ROOT / "backend"
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from quantnex_paths import ensure_user_data_layout, get_user_data_dir, get_user_config_file
+from quantnex_paths import ensure_user_data_layout, get_user_data_dir, get_user_config_file, migrate_legacy_sqlite_database
 
 USER_DATA_DIR = ensure_user_data_layout(get_user_data_dir())
 USER_ENV_FILE = get_user_config_file()
@@ -30,38 +28,17 @@ def _sqlite_url(path: Path) -> str:
 
 
 def _migrate_legacy_database(destination: Path) -> None:
-    """Copy (never move) a legacy SQLite DB into durable storage exactly once."""
-    if destination.exists():
-        return
+    """Copy a legacy SQLite DB into durable storage and retain the original."""
     candidates = (
         BACKEND_ROOT / "quantnex.db",
         REPOSITORY_ROOT / "quantnex.db",
         REPOSITORY_ROOT / "data" / "quantnex.db",
         BACKEND_ROOT / "data" / "quantnex.db",
     )
-    source = next((item for item in candidates if item.is_file() and item.resolve() != destination.resolve()), None)
-    if source is None:
-        return
-
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(destination.name + ".migration-tmp")
-    temporary.unlink(missing_ok=True)
-    try:
-        # SQLite backup() includes committed WAL contents and is safer than a
-        # plain copy when a previous app exit left -wal/-shm sidecar files.
-        with sqlite3.connect(str(source), timeout=20) as source_db:
-            source_db.execute("PRAGMA busy_timeout=20000")
-            with sqlite3.connect(str(temporary), timeout=20) as target_db:
-                source_db.backup(target_db, pages=256, sleep=0.05)
-        with sqlite3.connect(str(temporary), timeout=20) as check_db:
-            result = check_db.execute("PRAGMA integrity_check").fetchone()
-        if not result or result[0] != "ok":
-            raise RuntimeError("Legacy QUANTNEX database failed SQLite integrity_check; original data was left untouched.")
-        temporary.replace(destination)
+    source = migrate_legacy_sqlite_database(destination, candidates)
+    if source is not None:
         print(f"[DATA] Migrated legacy workspace database to durable user storage: {destination}", flush=True)
         print(f"[DATA] Original database was retained as a safety copy: {source}", flush=True)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 _default_database_values = {"sqlite:///./quantnex.db", "sqlite:///quantnex.db"}

@@ -1,6 +1,6 @@
 """Local-only database backup, integrity verification and audit helpers."""
 from __future__ import annotations
-import asyncio, hashlib, hmac, json, logging, os, re, sqlite3, tempfile, time
+import asyncio, hashlib, hmac, json, logging, os, re, shutil, sqlite3, tempfile, time
 from threading import RLock
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +13,7 @@ from .database import SessionLocal
 BACKUP_RETENTION = 14
 DATABASE_MAINTENANCE_LOCK = RLock()
 BACKUP_DIR = USER_DATA_DIR / "backups"
+_BACKUP_NAME = re.compile(r"^quantnex-(?:pre-restore-)?[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.sqlite3$")
 LEGACY_BACKUP_DIRS = (
     Path(__file__).resolve().parents[2] / "data" / "backups",
     Path(__file__).resolve().parents[3] / "data" / "backups",
@@ -38,7 +39,6 @@ def _migrate_legacy_backups() -> None:
 
 
 _migrate_legacy_backups()
-_BACKUP_NAME = re.compile(r"^quantnex-(?:pre-restore-)?[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.sqlite3$")
 
 def sqlite_database_path(database_url: str) -> Path:
     if not database_url.startswith("sqlite:///"):

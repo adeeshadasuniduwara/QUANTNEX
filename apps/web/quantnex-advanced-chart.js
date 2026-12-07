@@ -17,7 +17,8 @@ const isChartViewActive=()=>!document.hidden&&document.querySelector(".workspace
 let candles=[],analysis=null,ws=null,retry=null,historyRequests=new Map(),resize=null,reconnectAttempts=0,lastFeedMessageAt=0,staleWatchdog=null;
 let candleRevision=0,indicatorCache=null,indicatorCacheRevision=-1,drawFrame=null;
 let canvas,ctx,view={start:0,count:120,priceZoom:1,priceShift:0,drag:null,crosshair:null},drawMode="cursor",drawings=[],pendingDrawing=null,tradePlan=null,lastPrice=null,feedName="",feedState="connecting";
-let chartControls=null;
+let chartControls=null,liquidityOverlayData=null;
+window.quantnexAdvancedSetLiquidityOverlay=function(data){liquidityOverlayData=data&&typeof data==="object"?data:null;draw();};
 function zoomBy(f){QxChartKit.zoomAround(view,candles.length,f,.5,{max:maxBars()});draw();}
 const chartBg=()=> $("qaChartTheme")?.value==="light"?"#f7f9fc":"#080d13";
 const textColor=()=> $("qaChartTheme")?.value==="light"?"#263244":"#b8c4d4";
@@ -87,6 +88,24 @@ function draw(){
  }
  const ind=calcIndicators(),sliceLine=a=>a.slice(start,end-view.start||undefined);
  const drawLine=(vals,color,width=1.4)=>{ctx.beginPath();let begun=false;vals.forEach((v,i)=>{if(!Number.isFinite(v))return;const xx=x(i),yy=y(v);if(!begun){ctx.moveTo(xx,yy);begun=true;}else ctx.lineTo(xx,yy);});ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();};
+ if(liquidityOverlayData&&liquidityOverlayData.ready&&$("qaLiquidityHeatmap")?.checked!==false){
+  const snap=liquidityOverlayData,levels=[...(snap.bids||[]).map(v=>({...v,side:"bid"})),...(snap.asks||[]).map(v=>({...v,side:"ask"}))];
+  const maxQty=Math.max(1,...levels.map(v=>Number(v.quantity)||0)),threshold=Math.max(1,Number(snap.threshold)||3),intensity=Math.max(1,Math.min(5,Number(snap.intensity)||3));
+  const med=(rows)=>{const values=rows.map(v=>Number(v.quantity)||0).filter(v=>v>0).sort((a,b)=>a-b);return values.length?values[Math.floor(values.length/2)]:0;};
+  const medians={bid:med(snap.bids||[]),ask:med(snap.asks||[])};
+  ctx.save();
+  levels.forEach(level=>{
+   const price=Number(level.price),qty=Number(level.quantity);if(!Number.isFinite(price)||!Number.isFinite(qty)||qty<=0)return;
+   const yy=y(price);if(yy<top-4||yy>bottom+4)return;
+   const strength=Math.max(.08,Math.min(1,qty/maxQty)),alpha=Math.min(.42,(.055+strength*.22)*(intensity/3));
+   const bid=level.side==="bid",color=bid?"32,201,151":"240,93,104";
+   const grad=ctx.createLinearGradient(left,0,right,0);grad.addColorStop(0,"rgba("+color+",0)");grad.addColorStop(.45,"rgba("+color+","+alpha*.45+")");grad.addColorStop(1,"rgba("+color+","+alpha+")");
+   ctx.fillStyle=grad;ctx.fillRect(left,yy-3,plotW,6);
+   const median=medians[level.side]||0,isWall=median>0&&qty>=median*threshold;
+   if(snap.showWalls&&isWall){ctx.strokeStyle=bid?"rgba(32,230,171,.92)":"rgba(255,111,121,.94)";ctx.lineWidth=1.2;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(left+plotW*.52,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=bid?"#5ff0c0":"#ff9aa1";ctx.font="600 9px system-ui";ctx.textAlign="left";ctx.textBaseline="bottom";ctx.fillText((bid?"BID WALL ":"ASK WALL ")+fmt(price)+" · "+fmt(qty,3),left+plotW*.53,yy-4);}
+  });
+  ctx.restore();
+ }
  const candleW=Math.max(1,Math.min(18,plotW/plotSlots*.68));
  if(type==="line"||type==="area"){
   const vals=src.map(c=>c.close);ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));
@@ -320,7 +339,7 @@ function rebuild(){draw();}
 $("qaMarketType")?.addEventListener("change",async()=>{await loadChartMarkets(false);saveChartSelection();refresh();});
 $("qaSymbol")?.addEventListener("change",()=>{saveChartSelection();refresh();});
 $("qaInterval")?.addEventListener("change",()=>{saveChartSelection();refresh();});
-["qaChartType","qaChartTheme","qaVolume","qaEma20","qaEma50","qaEma200","qaSma20","qaBollinger","qaVwap","qaGrid","qaUpColor","qaDownColor","qaOverlayStructure","qaOverlayZones","qaOverlaySR"].forEach(id=>$(id)?.addEventListener("change",rebuild));
+["qaChartType","qaChartTheme","qaVolume","qaEma20","qaEma50","qaEma200","qaSma20","qaBollinger","qaVwap","qaGrid","qaUpColor","qaDownColor","qaOverlayStructure","qaOverlayZones","qaOverlaySR","qaLiquidityHeatmap"].forEach(id=>$(id)?.addEventListener("change",rebuild));
 $("qaLogScale")?.addEventListener("change",rebuild);
 $("qaFitChart")?.addEventListener("click",fit);
 $("qaScreenshot")?.addEventListener("click",()=>{try{const a=document.createElement("a");a.download="QUANTNEX-ADVANCED-"+selected().symbol+".png";a.href=canvas.toDataURL("image/png");a.click();}catch(e){setStatus("Snapshot failed: "+e.message,"error");}});

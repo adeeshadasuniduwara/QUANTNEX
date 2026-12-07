@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="quantnex-view-intelligence.css?v=20261120-overall-pnl1">
   <link rel="stylesheet" href="quantnex-view-chart.css?v=20261121-compact-layout2">
   <link rel="stylesheet" href="quantnex-advanced.css?v=20261122-phase1">
+  <link rel="stylesheet" href="quantnex-liquidity-intelligence.css?v=20261207-phase1">
   <link rel="stylesheet" href="quantnex-footprint.css?v=20261122-phase3">
   <link rel="stylesheet" href="market-sessions.css?v=20261118-chart-sessions1">
   <link rel="stylesheet" href="workspace-pages.css?v=20261118-distinct-certificate100">
@@ -503,6 +504,7 @@
           <label><input type="checkbox" id="qaSma20"> SMA 20</label>
           <label><input type="checkbox" id="qaBollinger"> Bollinger Bands</label>
           <label><input type="checkbox" id="qaVwap"> VWAP</label>
+          <label><input type="checkbox" id="qaLiquidityHeatmap" checked> Liquidity heatmap</label>
           <label><input type="checkbox" id="qaLogScale"> Log scale</label>
           <label><input type="checkbox" id="qaGrid" checked> Grid</label>
           <label>Up candle <input type="color" id="qaUpColor" value="#20c997"></label>
@@ -553,6 +555,26 @@
           <p class="qx-orderflow-footnote" id="qxOrderFlowProvenance">Aggressor-side inferred trade delta is not consolidated quoted bid/ask volume. Candle volume is not used to fabricate delta.</p>
         </div>
         <div class="qx-orderflow-footnote">Data scope: Binance Spot only. Gold/Forex depth is not simulated. Bookmap uses the backend's sequence-validated Spot diff-depth book; resting orders are not executed volume or guaranteed executable liquidity.</div>
+      </section>
+      <section class="panel qa-liquidity-intelligence" id="qaLiquidityIntelligence" aria-label="Live liquidity intelligence">
+        <div class="qa-liquidity-head">
+          <div><span class="qx-orderflow-kicker">LIVE MARKET MICROSTRUCTURE</span><h3>Liquidity Intelligence</h3><p>Live exchange order-book walls, aggressor delta and conservative absorption candidates.</p></div>
+          <div class="qa-liquidity-status" id="qaLiquidityStatus" data-state="loading">CONNECTING TO VALIDATED DEPTH…</div>
+        </div>
+        <div class="qa-liquidity-controls">
+          <label>Heat intensity <input id="qaLiquidityIntensity" type="range" min="1" max="5" value="3"></label>
+          <label>Large-order threshold <select id="qaLiquidityThreshold"><option value="2">2× median</option><option value="3" selected>3× median</option><option value="5">5× median</option><option value="8">8× median</option></select></label>
+          <label><input type="checkbox" id="qaLiquidityWalls" checked> Show large walls</label>
+        </div>
+        <div class="qa-liquidity-kpis" id="qaLiquidityKpis">
+          <article><span>Largest bid wall</span><strong>—</strong></article><article><span>Largest ask wall</span><strong>—</strong></article><article><span>Live delta</span><strong>—</strong></article><article><span>Absorption</span><strong>—</strong></article>
+        </div>
+        <div class="qa-liquidity-grid">
+          <div><h4>Largest visible buy walls</h4><div class="p7-table-wrap"><table><thead><tr><th>Price</th><th>Size</th><th>Notional</th></tr></thead><tbody id="qaLiquidityBidWalls"><tr><td colspan="3" class="empty-row">Waiting for sequence-valid depth.</td></tr></tbody></table></div></div>
+          <div><h4>Largest visible sell walls</h4><div class="p7-table-wrap"><table><thead><tr><th>Price</th><th>Size</th><th>Notional</th></tr></thead><tbody id="qaLiquidityAskWalls"><tr><td colspan="3" class="empty-row">Waiting for sequence-valid depth.</td></tr></tbody></table></div></div>
+        </div>
+        <div class="qa-liquidity-setups"><div><h4>Absorption &amp; scalp candidates</h4><p id="qaLiquiditySetupNote">Waiting for live depth and trade-flow confirmation. Candidates are analytical observations, not instructions to trade.</p></div><div id="qaLiquiditySetups"><div class="p7-empty">No confirmed candidate yet.</div></div></div>
+        <p class="p7-note" id="qaLiquidityProvenance">Visible resting orders are not executed volume or guaranteed liquidity. Delta uses exchange aggregate trades; incomplete or stale streams are not scored.</p>
       </section>
       <section class="section-heading" id="qa-footprint"><div><div class="overline">ORDER FLOW INTELLIGENCE · PHASE 03</div><h3>Footprint &amp; Microstructure Analytics</h3><p>Observed Binance Spot executions aggregated by price and time. Candidate context is descriptive, not a trade signal.</p></div><span class="pill">OBSERVED DATA</span></section>
       <section class="panel qa-footprint-panel">
@@ -991,6 +1013,7 @@
 <script src="quantnex-view-chart.js?v=20261121-usdm-signal1"></script>
   <script src="quantnex-advanced-chart.js?v=20261122-phase2-raw1"></script>
   <script src="quantnex-footprint.js?v=20261122-phase5"></script>
+  <script src="quantnex-liquidity-intelligence.js?v=20261207-phase1"></script>
   <script src="market-sessions.js?v=20261118-live-sessions1"></script>
   <script src="quantnex-view-intelligence.js?v=20261121-usdm-signals1"></script>
   <script src="workspace-polish.js?v=20261114-single-icon2"></script>

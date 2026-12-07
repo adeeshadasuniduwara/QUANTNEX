@@ -125,12 +125,18 @@ def _safe_destination(root: Path, relative: Path) -> Path:
 
 
 def _load_state(root: Path) -> dict:
-    try:
-        state = json.loads((root / STATE_RELATIVE).read_text(encoding="utf-8"))
-        if _valid_sha(state.get("commit_sha")):
-            return state
-    except (OSError, ValueError, AttributeError):
-        pass
+    current_path = root / STATE_RELATIVE
+    legacy_path = root / "data" / "quantnex_update_state.json"
+    for candidate in (current_path, legacy_path):
+        try:
+            state = json.loads(candidate.read_text(encoding="utf-8"))
+            if _valid_sha(state.get("commit_sha")):
+                if candidate != current_path:
+                    current_path.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(candidate, current_path)
+                return state
+        except (OSError, ValueError, AttributeError):
+            pass
     # The Web updater marker is deliberately not reused: historically it tracked
     # only Web files, not the full application source revision.
     try:
@@ -276,6 +282,10 @@ def rollback_last_update(root: Path) -> bool:
     """Restore the previous source snapshot after the new version fails health checks."""
     root = root.resolve()
     manifest_path = root / ROLLBACK_RELATIVE
+    legacy_manifest_path = root / "data" / "updates" / "last_update.json"
+    if not manifest_path.is_file() and legacy_manifest_path.is_file():
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(legacy_manifest_path, manifest_path)
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         current = _load_state(root).get("commit_sha")
@@ -328,6 +338,10 @@ def confirm_update(root: Path) -> bool:
     """Discard the one-shot rollback marker after both local services pass startup checks."""
     root = root.resolve()
     path = root / ROLLBACK_RELATIVE
+    legacy_path = root / "data" / "updates" / "last_update.json"
+    if not path.is_file() and legacy_path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(legacy_path, path)
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
         if _load_state(root).get("commit_sha") != manifest.get("installed_sha"):
@@ -379,6 +393,10 @@ def _managed_paths_from_archive(commit_sha: str) -> list[str]:
 
 def _load_managed_paths(root: Path, fallback_sha: str) -> list[str]:
     path = root / MANAGED_RELATIVE
+    legacy_path = root / "data" / "updates" / "managed_source_files.json"
+    if not path.is_file() and legacy_path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(legacy_path, path)
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
         paths = payload.get("paths")

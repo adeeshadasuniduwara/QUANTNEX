@@ -48,9 +48,11 @@ def prepare_environment() -> None:
         # Older manual launches could create encrypted preferences using the
         # historical fallback key without ever running bootstrap. Preserve
         # decryptability when an old database exists but no old .env was found.
-        if _legacy_database_exists() and not LEGACY_ENV_FILE.is_file():
-            new_key = "local-development-only-change-me"
-            print("[DATA] Preserving legacy fallback encryption key for existing local data.", flush=True)
+        if _legacy_database_exists():
+            # If an old database exists, keep the exact old key value (including
+            # a historical placeholder) rather than invalidating encrypted bot/API credentials.
+            new_key = current or "local-development-only-change-me"
+            print("[DATA] Preserving the existing encryption key for the legacy workspace database.", flush=True)
         else:
             new_key = secrets.token_urlsafe(48)
             print("[DATA] Created a strong QUANTNEX secret key in the per-user config directory.", flush=True)

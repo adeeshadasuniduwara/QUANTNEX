@@ -14,10 +14,13 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+from quantnex_paths import ensure_user_data_layout, get_user_data_dir
+
 REPOSITORY = "adeeshadasuniduwara/QUANTNEX"
 BRANCH = "main"
-STATE_RELATIVE = Path("data") / "quantnex_update_state.json"
-ROLLBACK_RELATIVE = Path("data") / "updates" / "last_update.json"
+USER_DATA_DIR = ensure_user_data_layout(get_user_data_dir())
+STATE_RELATIVE = USER_DATA_DIR / "updates" / "quantnex_update_state.json"
+ROLLBACK_RELATIVE = USER_DATA_DIR / "updates" / "last_update.json"
 MAX_FILES = 300
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_BYTES = 100 * 1024 * 1024
@@ -27,7 +30,7 @@ SKIP_NAMES = {".env", ".env.local", ".env.production"}
 SAFE_ROOTS = {".github", "apps", "backend", "docs", "scripts", "shared", "services", "tests"}
 SAFE_ROOT_FILES = {"README.md", "README_SI.md", "TODO.md", "FEATURE_STATUS_SI.md",
                    "requirements.txt", "pyproject.toml", "quantnex_updater.py",
-                   "run_quantnex.bat", "run_quantnex_services.py", "run_backend.bat", ".gitignore"}
+                   "run_quantnex.bat", "run_quantnex_services.py", "run_backend.bat", ".gitignore", "quantnex_paths.py"}
 
 
 class UpdateError(RuntimeError):
@@ -337,7 +340,7 @@ def confirm_update(root: Path) -> bool:
         return False
 
 
-MANAGED_RELATIVE = Path("data") / "updates" / "managed_source_files.json"
+MANAGED_RELATIVE = USER_DATA_DIR / "updates" / "managed_source_files.json"
 MAX_SNAPSHOT_FILES = 1500
 MAX_SNAPSHOT_BYTES = 100 * 1024 * 1024
 

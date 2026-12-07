@@ -14,7 +14,37 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from quantnex_paths import ensure_user_data_layout, get_user_data_dir
+try:
+    from quantnex_paths import ensure_user_data_layout, get_user_data_dir
+except ModuleNotFoundError as exc:
+    if exc.name != "quantnex_paths":
+        raise
+    # Allow the updater to run once when an older updater omitted this root file.
+    # Emergency bootstrap for installations missing quantnex_paths.py.
+    # The updater will reconcile the official helper file before backend startup.
+    def get_user_data_dir(*, create=False):
+        override = os.environ.get("QUANTNEX_DATA_DIR", "").strip()
+        if override:
+            root = Path(override).expanduser()
+        elif os.name == "nt":
+            base = os.environ.get("LOCALAPPDATA", "").strip()
+            root = (Path(base) if base else Path.home() / "AppData" / "Local") / "QUANTNEX"
+        elif sys.platform == "darwin":
+            root = Path.home() / "Library" / "Application Support" / "QUANTNEX"
+        else:
+            base = os.environ.get("XDG_DATA_HOME", "").strip()
+            root = (Path(base) if base else Path.home() / ".local" / "share") / "QUANTNEX"
+        root = root.expanduser().resolve()
+        if create:
+            ensure_user_data_layout(root)
+        return root
+    
+    def ensure_user_data_layout(root=None):
+        root = (root or get_user_data_dir()).expanduser().resolve()
+        for name in ("database", "config", "backups", "logs", "updates", "exports", "cache"):
+            (root / name).mkdir(parents=True, exist_ok=True)
+        return root
+    
 
 REPOSITORY = "adeeshadasuniduwara/QUANTNEX"
 BRANCH = "main"

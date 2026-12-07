@@ -20,7 +20,20 @@ let marketBoardCache=null,marketBoardFetchedAt=0,marketBoardPromise=null;
 let alerts=[];
 const ALERT_KEY="quantnex.price-alerts.v1";
 function loadAlerts(){try{const v=JSON.parse(localStorage.getItem(ALERT_KEY)||"[]");return Array.isArray(v)?v.filter(x=>x&&typeof x.id==="string"&&typeof x.symbol==="string"&&Number.isFinite(Number(x.target))):[];}catch{return[];}}
-function saveAlerts(){try{localStorage.setItem(ALERT_KEY,JSON.stringify(alerts));}catch{setStatus("alertStatus","Could not save alerts: browser storage is unavailable or full.",true);}}
+function saveAlerts(){
+ try{localStorage.setItem(ALERT_KEY,JSON.stringify(alerts));}
+ catch{setStatus("alertStatus","Could not save alerts: browser storage is unavailable or full.",true);}
+ saveAlertPreference();
+}
+function saveAlertPreference(){
+ if(!["127.0.0.1","localhost"].includes(location.hostname))return;
+ const value=JSON.stringify({version:1,updated_at:new Date().toISOString(),items:alerts.slice(-30)});
+ if(value.length>3900)return;
+ fetch("http://127.0.0.1:8000/api/v1/preferences/browser_price_alerts",{
+  method:"PUT",headers:{"Content-Type":"application/json","Accept":"application/json"},
+  body:JSON.stringify({value}),cache:"no-store"
+ }).catch(()=>{});
+}
 function checkAlert(alert,price,source){
  if(alert.triggered||!Number.isFinite(Number(price)))return false;
  const crossed=alert.condition==="above"?Number(price)>=Number(alert.target):Number(price)<=Number(alert.target);
@@ -42,6 +55,30 @@ function renderAlerts(){
   action.append(button);tr.append(action);body.append(tr);
  }); 
 }
+async function hydrateAlertPreference(){
+ try{
+  const preferences=await api("/api/v1/preferences");
+  const saved=preferences.find(item=>item.key==="browser_price_alerts");
+  if(saved){
+   const parsed=JSON.parse(saved.value||"{}");
+   const remoteItems=Array.isArray(parsed)?parsed:parsed.items;
+   if(Array.isArray(remoteItems)){
+    const valid=items=>items.filter(x=>x&&typeof x.id==="string"&&typeof x.symbol==="string"&&Number.isFinite(Number(x.target)));
+    const merged=new Map(valid(remoteItems).map(item=>[item.id,item]));
+    valid(alerts).forEach(item=>merged.set(item.id,item));
+    alerts=Array.from(merged.values()).slice(-30);
+    try{localStorage.setItem(ALERT_KEY,JSON.stringify(alerts));}catch{}
+    renderAlerts();
+    saveAlertPreference();
+   }
+  }else if(alerts.length){
+   saveAlertPreference();
+  }
+ }catch{
+  // Keep the browser recovery copy available if the local API is offline.
+ }
+}
+hydrateAlertPreference();
 async function loadMarketBoard(force=false){
  const now=Date.now();
  if(!force&&marketBoardCache&&now-marketBoardFetchedAt<5000)return marketBoardCache;

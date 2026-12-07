@@ -204,6 +204,12 @@ function draw(){
  if(view.crosshair&&view.crosshair.cx>=left&&view.crosshair.cx<=right&&view.crosshair.cy>=top&&view.crosshair.cy<=bottom){
   const crossPrice=unscale(hi-(view.crosshair.cy-top)/plotH*(hi-lo));
   QxChartKit.drawAxisTag(ctx,right+1,view.crosshair.cy,axisWidth-2,QxChartKit.formatFixed(crossPrice,QxChartKit.priceDecimals(crossPrice)),"#d8e4f2","#071018");
+  const index=Math.max(0,Math.min(rows.length-1,Math.round((view.crosshair.cx-left)/(plotW/plotSlots)-.5)));
+  const timeText=QxChartKit.fullTime(rows[index].time);
+  ctx.font="600 11px system-ui";const timeWidth=ctx.measureText(timeText).width+16;
+  const timeX=Math.max(left,Math.min(right-timeWidth,x(index)-timeWidth/2));
+  ctx.fillStyle="#d8e4f2";QxChartKit.roundRect(ctx,timeX,bottom+4,timeWidth,20,3);ctx.fill();
+  ctx.fillStyle="#071018";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(timeText,timeX+timeWidth/2,bottom+14.5);
  }
  ctx.restore();
 }

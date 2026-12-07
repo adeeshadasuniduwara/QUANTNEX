@@ -155,3 +155,14 @@
 .qx-chart-workspace-tab-link:hover{border-color:rgba(65,150,255,.4);background:rgba(65,150,255,.1);color:#83bfff}
 .qx-chart-workspace-tab-link span{font-size:16px}
 @media(max-width:520px){.qx-chart-workspace-tabs{display:grid;grid-template-columns:1fr 1fr}.qx-chart-workspace-tab{padding:0 8px;font-size:10px}}
+
+
+/* Fast chart startup: cached preview stays usable while live market setup completes. */
+.qx-chart-host{position:relative;isolation:isolate}
+.qx-chart-startup-loader{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:rgba(7,12,18,.94);color:#e8edf5;backdrop-filter:blur(8px)}
+.qx-chart-startup-loader[hidden]{display:none!important}
+.qx-chart-startup-loader strong{font-size:12px;letter-spacing:.12em}
+.qx-chart-startup-loader span{font-size:12px;color:#aab8c9}
+.qx-chart-startup-loader small{max-width:420px;font-size:10px;line-height:1.6;color:#77879a}
+.qx-chart-loader-spinner{width:34px;height:34px;border:3px solid rgba(130,160,195,.2);border-top-color:#39c99a;border-right-color:#69a9ff;border-radius:50%;animation:qx-chart-spin .8s linear infinite}
+@keyframes qx-chart-spin{to{transform:rotate(360deg)}}

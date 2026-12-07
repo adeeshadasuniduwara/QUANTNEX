@@ -7,12 +7,37 @@ from pathlib import Path
 from contextlib import closing
 from sqlalchemy.orm import Session
 from .models import AuditEvent
-from .config import DATABASE_URL
+from .config import DATABASE_URL, USER_DATA_DIR
 from .database import SessionLocal
 
 BACKUP_RETENTION = 14
 DATABASE_MAINTENANCE_LOCK = RLock()
-BACKUP_DIR = Path(__file__).resolve().parents[2] / "data" / "backups"
+BACKUP_DIR = USER_DATA_DIR / "backups"
+LEGACY_BACKUP_DIRS = (
+    Path(__file__).resolve().parents[2] / "data" / "backups",
+    Path(__file__).resolve().parents[3] / "data" / "backups",
+)
+
+
+def _migrate_legacy_backups() -> None:
+    """Copy old in-installation backups into the durable user data directory."""
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    for legacy_dir in LEGACY_BACKUP_DIRS:
+        if not legacy_dir.is_dir() or legacy_dir.resolve() == BACKUP_DIR.resolve():
+            continue
+        for source in legacy_dir.glob("quantnex-*.sqlite3"):
+            if not _BACKUP_NAME.fullmatch(source.name):
+                continue
+            destination = BACKUP_DIR / source.name
+            if not destination.exists():
+                shutil.copy2(source, destination)
+            source_manifest = source.with_suffix(source.suffix + ".sha256")
+            destination_manifest = destination.with_suffix(destination.suffix + ".sha256")
+            if source_manifest.is_file() and not destination_manifest.exists():
+                shutil.copy2(source_manifest, destination_manifest)
+
+
+_migrate_legacy_backups()
 _BACKUP_NAME = re.compile(r"^quantnex-(?:pre-restore-)?[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.sqlite3$")
 
 def sqlite_database_path(database_url: str) -> Path:

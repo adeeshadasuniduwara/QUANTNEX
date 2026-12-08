@@ -2207,3 +2207,46 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 - Binance Spot `exchangeInfo` discovered **1,388 eligible pairs**; the rotating 20-symbol sample completed **20/20 scans**, all returned WAIT (confluence 2–8/10), with zero provider/error failures and zero insufficient-history skips. This is a sample, not a full-universe scan and not proof of a valid live setup.
 - The independent Spot Order Flow probe reached READY for USDCUSDT with 1,000 aggTrades, delta ratio 0.08381, spread 0.1998 bps and depth imbalance -0.02076. CVD remained `SINCE_STATE_SEED`, not a full-session CVD claim.
 - USDⓈ-M returned HTTP 451; no Futures universe was scanned. Workflow success means the runner handled this explicit provider restriction correctly, not that Futures validation passed.
+
+
+## Automation Run 11 — Dec 8 current-main signal-engine audit
+
+### Repository checkpoint
+- Audited the current default branch at `2a2bc88f3d9fd2e8e8826b6bce95352e34734221` (chart startup/cache performance commit). Repository is public and the connected GitHub permission is admin.
+- Latest main push CI is green: Backend/Web CI run [#47889379227](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/47889379227), Web CI [#47889379470](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/47889379470), and Telegram Update Notifications [#47889379213](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/47889379213).
+- Open PRs include #350 (Liquidity Heatmap), #348/#347/#341/#340 (C44/C43 audit documentation), #330 (GitHub API cache), and older UI/integration PRs. The open-issue query returned no standalone open issues; the open issues endpoint entries were PRs.
+- No unrelated PR was modified. #350 is a secondary visualization feature and is not accepted as progress toward the automatic signal-engine milestone.
+
+### Live smoke workflow status
+- `.github/workflows/live-signal-smoke.yml` is active, scheduled at 01:17 UTC daily, and runs dynamic Spot plus USDⓈ-M sample discovery with sample size 20 for each.
+- Latest scheduled run available at this audit: [run #47793889553](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/47793889553), completed successfully on 2026-12-07 09:49 UTC against main SHA `417a9ebf0733015d8e8dbeada7863d9cd8457d12`. All workflow steps, including dependency install and the live smoke script, completed successfully.
+- This is a successful scheduled smoke job, not evidence that a signal was generated, not a full-universe scan, and not proof of positive expectancy. The latest scheduled run predates the current main tip; no newer scheduled run was available.
+- The workflow currently samples a rotating subset from the dynamic market universe; it does not scan every eligible pair in one run.
+
+### Source audit
+- Re-read `backend/smoke_signal_engine.py`, `backend/app/order_flow.py`, `backend/app/binance_order_flow_manager.py`, `backend/app/order_flow_replay.py`, `backend/tests/test_order_flow.py`, and `backend/tests/test_signal_pipeline_e2e.py`.
+- Spot aggTrade semantics remain explicit: `m=false` is aggressive buyer and `m=true` is aggressive seller. The analytics label this as inferred aggressor-side volume, not consolidated quoted bid/ask volume; OHLCV candle volume is not substituted.
+- The signal decision gate intentionally uses two non-duplicated directional observations (aggressor delta and L2 quote-notional depth imbalance); microprice is reported separately because it is derived from the same top-of-book data.
+- Existing tests include hand-calculated aggressor delta/footprint, spread/depth/microprice, incomplete session-window, duplicate-ID, stale/future-data and long/short end-to-end synthetic cases. The end-to-end tests also cover conflicting flow and category-balanced diagnostic scoring.
+- `calculate_order_flow` can only report a complete UTC session delta when a caller supplies the purported first aggregate-trade ID and the observed session IDs are contiguous from that ID. The calculator itself does not independently query Binance to authenticate that anchor. Keep this metric unavailable unless the upstream collector proves the UTC-midnight anchor and complete prefix; do not infer completeness from a recent response window.
+- The order-flow stream manager is bounded/on-demand rather than one connection per listed symbol. This is the correct resource posture for a 1,000+ symbol Spot universe, but means feed coverage is candidate-driven and must be measured separately from symbol discovery.
+- Strategy scores remain rule evidence, not calibrated win probabilities. No incremental benefit from the order-flow model is established without chronological cost-aware ablation results.
+
+### Market support and limitations
+- Binance Spot: dynamic exchangeInfo symbol discovery and public candles/aggTrade/L2 architecture are present; full universe is not scanned simultaneously.
+- USDⓈ-M Futures: separate discovery/analysis path exists in the smoke script, but the latest previously documented runner restriction was HTTP 451; this run's job summary alone does not establish successful Futures coverage. Treat Futures coverage as unverified until the live logs show the actual universe and candidate flow result.
+- COIN-M Futures: unsupported in the inspected product path.
+- No local pytest command was executed in this automation runtime. Green main CI is recorded above; it is not a substitute for the C44 replay/OOS requirements.
+
+### Changes and validation in this run
+- Documentation-only continuation checkpoint; no production signal code, thresholds, order placement, API keys, leverage, or trading permissions changed.
+- No new tests were run locally and no performance metrics are claimed.
+- Keep PR #348 unmerged: it is based on older main SHA `417a9ebf0733015d8e8dbeada7863d9cd8457d12` and GitHub reports it non-mergeable against the current main. PR #347 and older documentation checkpoints must not be merged as a substitute for current C44 engineering.
+- Do not merge this checkpoint until its own CI passes, the diff is reviewed, and mergeability against current main is confirmed.
+
+### Exact next steps — C44
+1. Inspect the complete upstream caller/collector path for `session_start_trade_id`; verify it is derived from a UTC-midnight Binance aggTrades query (or an equivalent continuous recorder anchor), and bind the anchor ID to its timestamp and stream seed. If that provenance is not present, keep full-session delta unavailable.
+2. Build a deterministic multi-minute capture spanning UTC midnight with expected checkpoint cadence, explicit missing intervals, reconnects, duplicate IDs, and book resync. Verify delta/CVD/session totals against hand calculations.
+3. Extend the actual replay join and signal pipeline with valid long/short order-flow cases plus false sweeps, contradictory delta, stale trades, wide spread, missing stream segments and L2 sequence gaps.
+4. Run chronological walk-forward and ablation comparisons (candle-only, aggressor-only, L2-only, combined) with maker/taker fees, spread, slippage, and realistic LIMIT non-fill/partial-fill assumptions. Report sample size, trade count, win rate, expectancy, profit factor, drawdown and costs only when supported by the dataset.
+5. Keep dynamic Spot discovery and rotating scan coverage measurable; do not raise concurrency or lower signal thresholds to increase counts. Continue to treat WAIT as a legitimate live outcome, separate from fixture-engine success.

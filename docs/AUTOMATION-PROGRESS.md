@@ -2207,3 +2207,40 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 - Binance Spot `exchangeInfo` discovered **1,388 eligible pairs**; the rotating 20-symbol sample completed **20/20 scans**, all returned WAIT (confluence 2–8/10), with zero provider/error failures and zero insufficient-history skips. This is a sample, not a full-universe scan and not proof of a valid live setup.
 - The independent Spot Order Flow probe reached READY for USDCUSDT with 1,000 aggTrades, delta ratio 0.08381, spread 0.1998 bps and depth imbalance -0.02076. CVD remained `SINCE_STATE_SEED`, not a full-session CVD claim.
 - USDⓈ-M returned HTTP 451; no Futures universe was scanned. Workflow success means the runner handled this explicit provider restriction correctly, not that Futures validation passed.
+
+
+## Automation Run 11 — C44 live smoke and order-flow code audit (2026-12-07)
+
+### Repository checkpoint
+- Default branch `main` was inspected at `417a9ebf0733015d8e8dbeada7863d9cd8457d12`.
+- Open-issue search returned no open issues. Relevant open PRs include #347 (prior C44 checkpoint), #341 and #340 (older C44/C43 documentation), plus unrelated UI/integration work. No unrelated PR was changed or merged.
+- Inspected `backend/smoke_signal_engine.py`, `.github/workflows/live-signal-smoke.yml`, `backend/app/signal_engine.py`, `backend/app/order_flow.py`, `backend/app/order_flow_replay.py`, `backend/app/binance_order_flow_manager.py`, `backend/app/signal_research_dataset.py`, and `backend/tests/test_signal_pipeline_e2e.py`.
+
+### Latest scheduled live evidence
+- Latest scheduled workflow run visible for the audited main commit: [run #47630015500](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/47630015500), completed 2026-12-06 08:52 UTC with the read-only scan job successful.
+- Binance Spot exchangeInfo discovered **1,388 eligible symbols**. The workflow scanned its deterministic rotating **20-symbol sample**; all 20 returned WAIT because candle confluence was 3–6/10, below the existing 8/10 threshold. No provider/error failures and no insufficient-history skips occurred.
+- Independent BTCUSDT Spot Order Flow probe was READY with 1,000 aggregate trades, delta ratio 0.4249, spread 0.00227 bps, depth imbalance -0.9386 and CVD 10.53. The CVD scope was explicitly `SINCE_STATE_SEED`, not a complete UTC session. The opposing trade/depth observations are diagnostics, not a trade recommendation.
+- USDⓈ-M exchangeInfo returned HTTP 451 on this runner; zero Futures scans completed. This is provider access restriction, not a successful Futures validation. COIN-M remains unsupported.
+- Workflow success therefore means the Spot sample and independent Spot stream-health probe ran without provider errors; it does not mean a signal was generated, the full universe was scanned, or the strategy is profitable.
+
+### Code audit findings
+- Spot symbol discovery in `signal_engine.py` is dynamic from Binance `/api/v3/exchangeInfo`, caches metadata for 300 seconds, and filters to `TRADING`, Spot permission and valid base+quote symbol composition. Exchange filter metadata is retained for downstream precision/constraints. The legacy `CRYPTO_SYMBOLS` constant remains only as a compatibility set; it is not the discovered universe.
+- `order_flow.py` correctly interprets Binance aggTrade `m=false` as aggressive buyer and `m=true` as aggressive seller, labels it as inferred aggressor-side delta (not consolidated quoted bid/ask), and never substitutes candle volume.
+- The live snapshot calculator intentionally returns `cvd_value=null` unless the continuous state manager supplies a seeded state; the window delta is only the latest aggregate-trade response window.
+- UTC session delta is returned only when an explicit session-start aggregate-trade ID is provided and the observed IDs from that UTC-date sample are contiguous from that anchor. Otherwise the numeric full-session field is null and the sample is labelled `RECENT_WINDOW_SAMPLE_ONLY`. This is a fail-closed boundary, but does not itself prove that the collector captured every exchange trade from UTC midnight.
+- `signal_research_dataset.py` causally joins a closed candle only to a receive-time checkpoint at or before candle close; it rejects future, stale, gap, seed-changing and sequence-invalid snapshots. Its coverage declaration remains bounded/incomplete, correctly avoiding a false claim of full-session coverage.
+- The strategy registry groups correlated evidence into categories and marks rolling OHLCV VWAP as a diagnostic proxy, not aggressor flow. Registry scores are uncalibrated rule evidence, not win probabilities.
+- No new production defect was proven by this read-only audit. The highest-priority remaining gap is multi-minute/multi-session capture with an independently verified UTC session-start anchor and completeness accounting, followed by cost-aware chronological OOS ablations.
+
+### Validation boundary and decisions
+- The scheduled live smoke job passed, but it is not a pytest run and it does not validate replay fixtures or strategy expectancy.
+- No local checkout/pytest runtime was available in this automation session; no new test result is claimed.
+- No production logic, thresholds, market coverage, API credentials, order placement, or trading permissions were changed.
+- Do not merge documentation-only checkpoints as a substitute for C44 engineering. Keep #347 and earlier documentation PRs open until their own current-head CI and full diff review are established; do not merge stale or unverified work.
+
+### Exact next steps — C44
+1. Build/verify a receive-time multi-minute dataset spanning at least one UTC rollover, with expected checkpoint cadence, stable aggTrade seed, explicit gaps and depth resync state.
+2. Test session-delta anchoring against hand-computed UTC boundary fixtures, including first trade exactly at midnight, late first observation, missing first IDs, duplicate IDs, reconnect and seed reset. A missing midnight prefix must remain unavailable, never be backfilled from candles.
+3. Extend end-to-end BUY/SELL fixtures through the actual replay join and signal decision path with real-shaped aggTrade/depth snapshots; add false-sweep, contradictory CVD, stale data, wide spread and book sequence-gap vetoes.
+4. Run candle-only, aggressor-only, L2-only and combined ablations with chronological splits, maker/taker fees, spread, slippage and realistic limit non-fill/partial-fill assumptions. Report sample size, expectancy, profit factor, drawdown and coverage only when the archive supports them.
+5. Keep USDⓈ-M automatic signals blocked until the public provider is reachable and a validated full MARKET/LIMIT signal contract and cost/fill model exist. COIN-M remains unsupported.

@@ -2250,3 +2250,38 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 3. Extend the actual replay join and signal pipeline with valid long/short order-flow cases plus false sweeps, contradictory delta, stale trades, wide spread, missing stream segments and L2 sequence gaps.
 4. Run chronological walk-forward and ablation comparisons (candle-only, aggressor-only, L2-only, combined) with maker/taker fees, spread, slippage, and realistic LIMIT non-fill/partial-fill assumptions. Report sample size, trade count, win rate, expectancy, profit factor, drawdown and costs only when supported by the dataset.
 5. Keep dynamic Spot discovery and rotating scan coverage measurable; do not raise concurrency or lower signal thresholds to increase counts. Continue to treat WAIT as a legitimate live outcome, separate from fixture-engine success.
+
+
+
+## Automation Run 12 — Dec 9 deeper Spot order-flow provenance audit
+
+### Repository checkpoint
+- Current `main` is `2a2bc88f3d9fd2e8e8826b6bce95352e34734221` (Dec 7 chart-startup/cache performance merge). The previous C44 documentation PR #355 is based directly on this main SHA, has one intended changed file, is open and mergeable, but its current head has zero GitHub check-runs. It is not safe to merge without required CI.
+- Current workflow `.github/workflows/live-signal-smoke.yml` remains active and scheduled daily at 01:17 UTC. It dynamically discovers and samples Spot and USDⓈ-M; each run is a rotating 20-symbol sample, not an exhaustive all-pairs scan. The latest run documented on main is #47793889553 (Dec 7 09:49 UTC), which predates current main. A fresh run against current main was not available through the read-only GitHub Actions interface in this run.
+- No standalone open issues were returned by the repository issue search. Open PRs include #355 (C44 checkpoint), #350 (Liquidity Heatmap), #348/#347/#341/#340 (older signal audit checkpoints), #330 (updater cache), #270 and older UI/integration work. No unrelated PR was modified.
+
+### Deeper order-flow implementation finding
+- Re-inspected `backend/app/binance_order_flow_stream.py`, `binance_order_flow_state.py`, `binance_order_flow_manager.py`, `order_flow.py`, `order_flow_replay.py`, `signal_research_dataset.py`, and the Spot signal/E2E tests.
+- The live Spot WebSocket stream bootstraps its trade state from only the latest bounded REST `aggTrades?limit=1000` response using `begin_stream_seed`. It does not invoke `begin_utc_session`, nor does it issue a UTC-midnight `startTime` probe. Therefore live CVD is correctly bounded to `SINCE_STATE_SEED`, and the live collector does not currently produce a full UTC session delta.
+- The state machine supports a separate `begin_utc_session(first_trade_id, session_date)` and contiguous-ID recovery, but that capability is not wired into the live stream bootstrap. The standalone `calculate_order_flow` session flag accepts a caller-provided integer anchor and contiguous IDs; that function alone cannot authenticate the anchor's UTC date/source. Full-session claims must remain disabled unless the upstream capture persists the UTC anchor timestamp/date/source and proves every ID from that anchor to the decision point.
+- The live collector's current 1,000-trade seed and WebSocket stream are useful recent-window observations; they are not historical session backfill. Do not relabel this as full-session CVD/delta.
+- USDⓈ-M has a separate candle analysis/discovery implementation but the GitHub runner has previously returned HTTP 451; its smoke result must remain unavailable where that happens. The code comments explicitly say the current smoke path does not prove complete CVD/session coverage, adaptive LIMIT fill, or order placement. COIN-M remains unsupported.
+- Existing tests hand-check buyer-maker aggressor-side sign, delta/footprint, L2 spread/depth/microprice, duplicate/stale/future trades, and incomplete session windows. E2E fixtures cover long/short and negative order-flow cases, but they do not establish live UTC session completeness or out-of-sample profitability.
+
+### Run 12 changes and validation boundary
+- No production code was changed: the live stream's UTC anchor integration is a multi-step data lifecycle change that needs a deterministic multi-session fixture, persisted anchor provenance, reconnect/backfill coverage and CI. Implementing it without executing tests would risk false session completeness.
+- No local pytest environment or local Binance runtime is exposed through this GitHub-only run. No tests are claimed as run. The main CI status recorded in the previous checkpoint does not validate this new anchor integration.
+- This entry is documentation-only and records a concrete implementation gap; it does not claim signal quality, performance, or production readiness.
+
+### Exact next engineering phase — C45
+1. Extend the Spot stream's bootstrap with a UTC session anchor acquired from Binance's public aggTrades time-range query at UTC midnight (or an explicitly documented, equivalent authoritative method); persist the anchor trade ID, UTC date, query time, provider/source and completeness state with raw capture metadata.
+2. Backfill from the anchor to the live seed in bounded pages, validate every aggregate trade ID and timestamp against the target UTC date, then bridge to buffered WebSocket events without duplicate application or gaps. On rate limits, incomplete history, missing IDs, provider restrictions or excessive backlog, leave session delta unavailable and keep recent CVD scope explicit.
+3. Reset session delta at UTC rollover while preserving cumulative-since-seed CVD semantics; recover across reconnects and test UTC date transitions, no-trade intervals, REST pagination, duplicate/overlap, missing pages, stale responses and receive-time causality.
+4. Add hand-computed replay tests and end-to-end signal tests that prove the signal gate receives the correct scope/provenance; include false session-anchor, incomplete prefix, gap, stale data and contradictory-delta veto cases.
+5. Run Backend CI and Backend/Web CI on the final branch head, review the entire diff/security scope, then merge only if all required checks pass and the PR is current-main/mergeable. Verify post-merge main and rerun post-merge tests.
+6. After this, continue C44/C45 cost-aware chronological OOS and ablations (candle-only, aggressor-only, L2-only, combined). No win rate, expectancy, PF or drawdown claim until a sufficiently large, independently held-out dataset with realistic fees/spread/slippage and LIMIT non-fill/partial-fill treatment exists.
+
+### Explicit support boundary
+- Binance Spot: dynamic exchangeInfo universe and public candles/aggTrade/L2 path exist; live order flow is candidate-driven and bounded, with recent CVD since bootstrap seed. Full UTC session delta is not currently wired into the live stream.
+- Binance USDⓈ-M Futures: separate metadata/candle-analysis path exists, but public runner access and full order-flow/entry-contract validation are not established; no automatic Futures signals are claimed.
+- Binance COIN-M Futures: unsupported.

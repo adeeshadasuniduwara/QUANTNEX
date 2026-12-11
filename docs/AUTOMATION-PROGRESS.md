@@ -2207,3 +2207,42 @@ The repository already has a causal Spot raw-event replay engine and an end-to-e
 - Binance Spot `exchangeInfo` discovered **1,388 eligible pairs**; the rotating 20-symbol sample completed **20/20 scans**, all returned WAIT (confluence 2–8/10), with zero provider/error failures and zero insufficient-history skips. This is a sample, not a full-universe scan and not proof of a valid live setup.
 - The independent Spot Order Flow probe reached READY for USDCUSDT with 1,000 aggTrades, delta ratio 0.08381, spread 0.1998 bps and depth imbalance -0.02076. CVD remained `SINCE_STATE_SEED`, not a full-session CVD claim.
 - USDⓈ-M returned HTTP 451; no Futures universe was scanned. Workflow success means the runner handled this explicit provider restriction correctly, not that Futures validation passed.
+
+
+
+## Automation Run 11 — bounded Spot UTC session bootstrap (C45, 2026-12-10)
+
+**Branch:** `fix/spot-utc-session-seed-c45-20261210`  
+**Base:** `main` at `2a2bc88f3d9fd2e8e8826b6bce95352e34734221`  
+**Status:** implementation submitted for PR CI; not merged.
+
+### Finding
+
+The Spot stream state machine already supports `begin_utc_session()`, but the live WebSocket bootstrap only seeded from the most recent 1,000 `aggTrades`. Consequently, its live CVD scope remained `SINCE_STATE_SEED` and the full UTC session delta stayed unavailable even when the entire UTC prefix was small enough to retrieve safely.
+
+### Change
+
+- On Spot stream bootstrap, probe the first aggregate trade at or after UTC midnight using public `/api/v3/aggTrades?startTime=...`.
+- If the first-ID-to-latest-ID prefix is at most 1,000 aggregate trades, fetch that exact inclusive range and validate count, contiguous IDs, monotonic event timestamps, UTC date, finite positive price/quantity and the boolean buyer-is-maker flag before mutating state.
+- Apply the verified prefix through the existing aggregate-trade state machine and preserve REST bootstrap provenance.
+- If the session prefix is larger than one page, empty, malformed, non-contiguous or unavailable, retain the prior bounded stream-seed behaviour. Never expose a partial prefix as full-session delta.
+- Added deterministic tests for a complete small session prefix, the >1,000-trade fallback and a non-contiguous prefix rejected before state mutation.
+
+### Validation boundary
+
+- GitHub Actions PR CI is required; no local pytest execution is available/claimed in this automation runtime.
+- The implementation makes at most two additional public REST calls per Spot stream bootstrap and caps session-prefix retrieval at the existing 1,000-trade endpoint limit. It does not create per-symbol streams or expand the stream subscription cap.
+- Session delta is still unavailable for busy symbols whose UTC prefix exceeds 1,000 aggTrades. A later phase may add a separately budgeted bounded multi-page strategy, but must account for API request weight, boot latency and concurrency before enabling it.
+- No strategy thresholds, signal scores, MARKET/LIMIT policy, exchange filters, credentials, order paths or live-trading permissions changed.
+
+### Live evidence observed during this run
+
+Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/48304962661) completed successfully on 2026-12-09 12:46 UTC. It discovered 1,391 eligible Spot symbols and completed a rotating 20-symbol sample: 20 successful candle scans, 20 WAIT, zero provider/error failures. The independent USDCUSDT Spot Order Flow probe was READY with 1,000 aggTrades, delta ratio +0.4008, spread 0.09996 bps and depth imbalance -0.5392; CVD remained `SINCE_STATE_SEED`. USDⓈ-M returned HTTP 451, so no Futures universe was scanned. This is sampled live-feed evidence, not full-universe coverage, a valid live signal, or profitability evidence.
+
+### Exact next steps
+
+1. Require Backend CI, Backend/Web CI and relevant Python-version suites on the PR head.
+2. Inspect the full diff and test logs; reject if any session prefix can be marked complete without exact contiguous ID coverage.
+3. Merge only if all required checks pass and current-main mergeability is verified; then verify main and post-merge CI.
+4. Measure how often Spot UTC prefixes fit within 1,000 IDs across liquid and illiquid symbols; do not increase request volume without weight/latency evidence.
+5. Continue C46 with multi-session raw-event capture, replay-to-signal fixtures and chronological cost-adjusted method ablations. Keep OOS profitability claims withheld until adequate independent samples exist.

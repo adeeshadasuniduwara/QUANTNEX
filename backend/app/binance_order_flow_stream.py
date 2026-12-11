@@ -300,6 +300,100 @@ class BinanceSpotOrderFlowStream:
             f"Depth sequence became invalid ({result}); a fresh REST snapshot is required."
         )
 
+    async def _try_seed_utc_session(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        latest_trade_id: int,
+        now: datetime | None = None,
+    ) -> bool:
+        """Seed today's UTC delta only when its entire prefix fits one bounded page.
+
+        The anchor probe finds the first aggTrade at/after UTC midnight. We
+        fetch the inclusive ID range only when it contains at most 1,000
+        aggregate trades and verify every ID and event date before mutating
+        state. Larger sessions stay stream-seeded; they are never partially
+        labelled as full-session delta.
+        """
+        clock = now or datetime.now(timezone.utc)
+        if clock.tzinfo is None:
+            raise BinanceSpotOrderFlowStreamError("UTC session seed clock must be timezone-aware.")
+        session_start = clock.astimezone(timezone.utc).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        session_end = session_start.timestamp() * 1000 + 86_400_000
+        start_ms = int(session_start.timestamp() * 1000)
+        try:
+            anchor_rows, _ = await self._fetch_public(
+                client,
+                "/api/v3/aggTrades",
+                {"symbol": self.symbol, "startTime": start_ms, "limit": 1},
+            )
+        except BinanceSpotOrderFlowStreamError:
+            return False
+        if not isinstance(anchor_rows, list) or not anchor_rows:
+            return False
+        try:
+            anchor_id = int(anchor_rows[0]["a"])
+            anchor_time = int(anchor_rows[0]["T"])
+            latest_id = int(latest_trade_id)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return False
+        if (
+            anchor_id < 0
+            or latest_id < anchor_id
+            or anchor_time < start_ms
+            or anchor_time >= session_end
+        ):
+            return False
+        expected_count = latest_id - anchor_id + 1
+        if expected_count > DEFAULT_TRADE_LIMIT:
+            return False
+        try:
+            rows, _ = await self._fetch_public(
+                client,
+                "/api/v3/aggTrades",
+                {"symbol": self.symbol, "fromId": anchor_id, "limit": expected_count},
+            )
+        except BinanceSpotOrderFlowStreamError:
+            return False
+        if not isinstance(rows, list) or len(rows) != expected_count:
+            return False
+        previous_time = start_ms
+        for offset, row in enumerate(rows):
+            try:
+                row_id = int(row["a"])
+                event_time = int(row["T"])
+                price = float(row["p"])
+                quantity = float(row["q"])
+                maker = row["m"]
+            except (KeyError, TypeError, ValueError, OverflowError):
+                return False
+            if (
+                row_id != anchor_id + offset
+                or event_time < previous_time
+                or event_time < start_ms
+                or event_time >= session_end
+                or not math.isfinite(price)
+                or not math.isfinite(quantity)
+                or price <= 0
+                or quantity <= 0
+                or not isinstance(maker, bool)
+            ):
+                return False
+            previous_time = event_time
+        if int(rows[-1]["a"]) != latest_id:
+            return False
+
+        # All rows are validated before state is changed. The bounded prefix
+        # is then applied using the same path/provenance as other REST seeds.
+        self.trade_state.begin_utc_session(
+            anchor_id, session_start.date()
+        )
+        for row in rows:
+            await self._apply_trade_row(client, row, source="REST_BOOTSTRAP")
+        return True
+
     async def _bootstrap(
         self,
         websocket: Any,
@@ -342,8 +436,16 @@ class BinanceSpotOrderFlowStream:
             if not isinstance(depth, dict) or not isinstance(depth.get("bids"), list) or not isinstance(depth.get("asks"), list):
                 raise BinanceSpotOrderFlowStreamError("Binance returned an invalid depth snapshot.")
             if self.trade_state.last_agg_trade_id is None:
-                first = trades[0]
-                self.trade_state.begin_stream_seed(first.get("a"), first.get("T"))
+                try:
+                    latest_trade_id = int(trades[-1]["a"])
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    raise BinanceSpotOrderFlowStreamError("Latest REST aggregate trade has an invalid ID.")
+                session_seeded = await self._try_seed_utc_session(
+                    client, latest_trade_id=latest_trade_id
+                )
+                if not session_seeded:
+                    first = trades[0]
+                    self.trade_state.begin_stream_seed(first.get("a"), first.get("T"))
             for row in trades:
                 await self._apply_trade_row(client, row, source="REST_BOOTSTRAP")
             for row in buffered_trades:

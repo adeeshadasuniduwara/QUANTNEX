@@ -2246,3 +2246,29 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 3. Merge only if all required checks pass and current-main mergeability is verified; then verify main and post-merge CI.
 4. Measure how often Spot UTC prefixes fit within 1,000 IDs across liquid and illiquid symbols; do not increase request volume without weight/latency evidence.
 5. Continue C46 with multi-session raw-event capture, replay-to-signal fixtures and chronological cost-adjusted method ablations. Keep OOS profitability claims withheld until adequate independent samples exist.
+
+
+## Automation Run 11 — post-merge verification (2026-12-11)
+
+### C45 merge result
+
+- PR [#356](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/356) was squash-merged after a final review of its complete three-file diff (244 additions, 2 deletions) and all four checks on head `dfc441490a2a4479bce0893d01dd2233c2f979d1` passed: Backend tests (Python 3.12 and 3.14), Web check, and repository test workflow.
+- Pre-merge comparison against `main`: 3 commits ahead, 0 behind; mergeable true. The diff was limited to the Spot stream bootstrap, three deterministic UTC session-seed tests, and this progress record. No credential-like secret markers were found in the reviewed diff.
+- Merge commit: `a1f351771c3bb4b09e6fbfab24e6d33c68806a68`. Immediately after merge, `main` resolved to that exact SHA and its commit message matched the C45 implementation.
+- The bootstrap now seeds today's UTC session delta only if the exact aggregate-trade ID prefix fits one bounded 1,000-row request and all IDs/timestamps/values are validated before state mutation. Larger or malformed prefixes fail closed to the prior bounded CVD seed; no partial prefix is labelled full-session.
+
+### Latest live workflow observation
+
+- The latest workflow run visible at this checkpoint is [run #48579510606](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/48579510606), created 2026-12-10 15:22:37 UTC against pre-merge main SHA `2a2bc88f3d9fd2e8e8826b6bce95352e34734221`. Its read-only public crypto scan job and all listed setup/dependency/smoke steps completed successfully.
+- The workflow job metadata does not expose the scan's per-symbol output here, so no new pair counts, WAIT counts, or order-flow measurements are claimed from this run. The previous detailed live evidence remains the 2026-12-09 sample recorded above: dynamic Spot sample 20/20 successful and WAIT; Spot probe READY but CVD only since seed; USDⓈ-M HTTP 451.
+- The smoke workflow is still a rotating subset (20 Spot and 20 USDⓈ-M candidates), not exhaustive full-universe evaluation. A green workflow is provider/runner health, not a validated trade or evidence of profitability.
+
+### C46 continuation — next engineering priorities
+
+1. Build multi-session replay capture with explicit expected checkpoint cadence, durable trade-ID continuity and UTC session rollover; report coverage gaps instead of interpolating missing intervals.
+2. Add deterministic end-to-end fixtures that carry the replayed trade/depth checkpoints through the existing signal engine for both long and short setups, then add negative fixtures for spread/liquidity vetoes and conflicting CVD.
+3. Establish chronological walk-forward datasets and compare candle-only, aggressor-delta-only, L2-only and combined variants with fees, spread, slippage and realistic LIMIT non-fill/partial-fill assumptions. Report expectancy, profit factor and drawdown only when sample size supports them.
+4. Keep the dynamic symbol universe authoritative and rotating under bounded rate limits. USDⓈ-M HTTP 451 remains a provider-access limitation on the inspected runner; COIN-M remains unsupported/unverified. Do not imply all Binance market types are covered.
+5. Keep live orders disabled and do not relax score thresholds to force signals. Replay fixtures are test signals only; live WAIT remains a valid market outcome.
+
+**Current verified main:** `a1f351771c3bb4b09e6fbfab24e6d33c68806a68` (C45 merge).

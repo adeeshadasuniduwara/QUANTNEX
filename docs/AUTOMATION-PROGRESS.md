@@ -2310,3 +2310,16 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 ### PR #357 validation status
 
 - PR #357 remains documentation-only and mergeable against current main. Its latest head currently has no GitHub Actions workflow runs and its commit status is pending with zero statuses; therefore it is not eligible to merge under the required-check policy. Leave it open until the repository's required checks are visible and pass.
+
+
+### Detailed output recovered from scheduled run #28
+
+The job log for [run #48824446491](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/48824446491) was subsequently fetched, so its actual sample output is now available:
+
+- Binance Spot `exchangeInfo` discovered **1,393 eligible pairs**.
+- The rotating 20-pair sample completed **20/20 successful candle scans**. All 20 returned WAIT; observed confluence ranged from 3/10 to 7/10, below the unchanged 8/10 threshold. No provider errors or insufficient-history skips occurred.
+- The separate USDCUSDT Spot Order Flow probe reached READY: 1,000 aggregate trades, delta ratio -0.018, spread 0.09994 bps, depth imbalance -0.1075, and CVD -80,860 (approximately; source output `-8.086e+04`) with scope `SINCE_STATE_SEED`. This is not full-session CVD and was not evaluated as a candidate signal because the sampled candle scans had no directional setup.
+- USDⓈ-M returned HTTP 451 before exchangeInfo/universe discovery; **zero Futures symbols were scanned**. The smoke runner correctly classified this as provider unavailability, not WAIT or successful Futures coverage.
+- Final job summary: 20 successful Spot scans, 0 USDⓈ-M scans, 1 ready Spot Order Flow probe, 0 probe failures, 0 insufficient-history skips and 0 provider/error failures. Workflow success reflects graceful handling of the HTTP 451 restriction and successful Spot sample only.
+
+This is one rotating sample, not exhaustive coverage or profitability evidence. No live directional signal was generated, and no threshold was relaxed.

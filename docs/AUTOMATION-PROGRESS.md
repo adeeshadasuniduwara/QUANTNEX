@@ -2272,3 +2272,41 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 5. Keep live orders disabled and do not relax score thresholds to force signals. Replay fixtures are test signals only; live WAIT remains a valid market outcome.
 
 **Current verified main:** `a1f351771c3bb4b09e6fbfab24e6d33c68806a68` (C45 merge).
+
+
+
+## Automation Run 11 — 2026-12-12 repository audit and C46 continuation
+
+### Current repository checkpoint
+
+- Verified `main` remains `a1f351771c3bb4b09e6fbfab24e6d33c68806a68`, the C45 merge.
+- Open-issue search returned no matching open issues. Open PR review identified #357 (this documentation checkpoint), plus older unrelated work; no unrelated PR was modified.
+- Current main Backend CI [#48729711320](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/48729711320), Backend and Web CI [#48729711478](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/48729711478), and Telegram Update Notifications [#48729711441](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/48729711441) all completed successfully on the C45 SHA.
+- Latest scheduled live workflow [#48824446491](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/48824446491), created 2026-12-11 16:23:43 UTC, completed successfully. Its single read-only scan job and dependency/smoke steps passed. The run/job metadata available in this audit does not expose per-symbol stdout; therefore no current symbol count, WAIT count, live signal or order-flow measurement is claimed.
+
+### C46 code audit — what is already present
+
+- C42's `backend/app/signal_research_dataset.py` and `backend/tests/test_signal_pipeline_e2e.py` are already on main. The tests include raw Spot aggTrade/depth replay-derived BUY and SELL fixtures passed through the actual `build_signal` path, plus contradictory-flow, capture-gap, depth-sequence-gap, stale-trade, future-checkpoint and stale-boundary negatives.
+- The research join is deliberately strict: closed candles only, receive-time checkpoint at or before candle close, matching Spot symbol, contiguous aggTrade state since seed, sequence-validated L2, freshness/provenance checks and no candle-volume substitution. Bounded archive coverage is never promoted to complete exchange/session coverage.
+- The E2E fixtures prove controlled signal-path capability, not strategy expectancy. The injected basic fixture path and the C42 replay-derived path are distinct; only the latter validates the raw-event-to-checkpoint-to-signal join.
+- The existing research dataset currently requires every supplied candle to align with a qualifying checkpoint and withholds the latest snapshot when the window is incomplete. This is safe but means sparse/multi-session archives can yield no usable dataset; coverage must be measured rather than relaxed.
+- `backend/app/signal_backtest.py` consumes archived observations, but no independently verified chronological OOS report with realistic fee/spread/slippage and limit non-fill/partial-fill assumptions was established in this run.
+
+### Market support and live coverage boundary
+
+- Binance Spot: dynamic `exchangeInfo` discovery and rotating read-only smoke samples are implemented; the workflow sample is not exhaustive per run.
+- USDⓈ-M: a separate candle/order-flow path exists in code, but the latest recorded public runner restriction is HTTP 451; this run's workflow summary does not provide a new successful Futures scan. Treat live Futures availability as unverified here.
+- COIN-M: unsupported/unverified; do not claim coverage.
+- The workflow's success is evidence that the scheduled runner completed, not that every eligible pair was evaluated, that a directional signal occurred, or that the strategy is profitable.
+
+### Exact next C46 work
+
+1. Build a coverage-audited multi-session Spot replay dataset with explicit expected receive-time bucket cadence, stream-session boundaries, UTC rollover, trade-ID continuity, depth sequence integrity and durable seed metadata. Missing buckets must remain gaps, never be interpolated.
+2. Add deterministic tests spanning at least two UTC sessions and reconnects, including session-anchor unavailable, duplicate/out-of-order events, missing checkpoint buckets, trade-ID backfill, depth resync and partial archive truncation.
+3. Carry the multi-session replay dataset through the same signal decision path for long/short fixtures and hard-veto negatives; retain explicit replay-only provenance.
+4. Implement or verify chronological walk-forward evaluation and ablations: candle baseline, aggressor delta, L2, and combined. Include maker/taker fees, observed spread, conservative slippage, funding where applicable, and limit no-fill/partial-fill treatment. Report trade count, win rate, expectancy, profit factor, max drawdown and costs only from reproducible results.
+5. Do not change live thresholds or entry selection until incremental out-of-sample value is measured. Keep live execution disabled.
+
+### PR #357 validation status
+
+- PR #357 remains documentation-only and mergeable against current main. Its latest head currently has no GitHub Actions workflow runs and its commit status is pending with zero statuses; therefore it is not eligible to merge under the required-check policy. Leave it open until the repository's required checks are visible and pass.

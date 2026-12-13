@@ -2323,3 +2323,34 @@ The job log for [run #48824446491](https://github.com/adeeshadasuniduwara/QUANTN
 - Final job summary: 20 successful Spot scans, 0 USDⓈ-M scans, 1 ready Spot Order Flow probe, 0 probe failures, 0 insufficient-history skips and 0 provider/error failures. Workflow success reflects graceful handling of the HTTP 451 restriction and successful Spot sample only.
 
 This is one rotating sample, not exhaustive coverage or profitability evidence. No live directional signal was generated, and no threshold was relaxed.
+
+
+## Automation Run 11 — 2026-12-13 live signal and order-flow audit
+
+### Repository and PR checkpoint
+- Rechecked repository default branch: `main` is still `a1f351771c3bb4b09e6fbfab24e6d33c68806a68` (C45 merge). The repository is public, active, and configured with admin/push access for the connected GitHub integration.
+- PR [#357](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/357) remains open against `main`; it is a documentation-only continuation update. Its previously inspected head had no Actions runs and zero status checks (pending). No merge is authorized until the final head has required checks visible and green.
+- No production code was changed in this audit. This avoids claiming a code phase was tested when this run had no local repository checkout/test runtime.
+
+### Latest scheduled live smoke — run #48992349521
+- Created 2026-12-12 15:35:40 UTC on C45 main; workflow job completed successfully.
+- Binance Spot `exchangeInfo` returned **1,393 eligible pairs**. The deterministic rotating sample completed **20/20** candle scans with **20 WAIT**, zero provider/error failures and zero insufficient-history skips. The observed confluence range was 3/10–7/10; the required threshold remained 8/10. This is not a full-universe scan.
+- Independent USDCUSDT Spot Order Flow probe was READY with 1,000 aggregate trades, delta ratio +0.2271, spread 0.09997 bps and depth imbalance +0.2568. CVD was approximately +767,800 with scope `SINCE_STATE_SEED`; it is not full-session CVD and was not promoted to a signal because the candle sample had no qualifying directional setup.
+- USDⓈ-M returned HTTP 451 from the GitHub runner before its universe scan: **zero Futures scans**. The job correctly reported provider unavailability separately from WAIT. COIN-M remains unsupported/unverified.
+- Final summary: 20 successful Spot scans, 0 successful USDⓈ-M scans, 1 ready Spot Order Flow probe, 0 probe failures, 0 insufficient-history skips, 0 provider/error failures. No Telegram message or broker order was sent.
+
+### Engineering interpretation
+- Dynamic Spot metadata discovery is working at the exchangeInfo level; the 20-symbol rotating smoke sample is only a bounded health check, not proof of timely coverage of all 1,393 pairs by the automatic worker.
+- Candle signal logic correctly withheld signals at 3–7/10 rather than weakening the 8/10 gate. WAIT is a valid live outcome, not proof the signal engine is complete.
+- Order Flow probe readiness demonstrates one sampled Spot aggTrade/L2 stream is available. Its CVD seed scope and single-symbol probe do not establish session-complete flow or order-flow value across the universe.
+- USDⓈ-M live coverage remains blocked on this runner by HTTP 451; do not label its dynamic discovery or signal path live-verified from this run.
+
+### C46 remains the next code milestone
+1. Extend the existing receive-time replay/checkpoint pipeline into a multi-session coverage-audited Spot dataset with explicit expected bucket cadence, stream-session/reconnect boundaries, UTC session rollover, aggTrade ID continuity/backfill, depth sequence resync and durable seed metadata. Missing buckets remain missing; never interpolate.
+2. Add deterministic two-session fixtures that prove correct UTC session anchoring and reconnect handling, and negative cases for missing buckets, out-of-order/duplicate events, partial archive truncation, trade gaps and depth resync.
+3. Carry qualifying multi-session replay checkpoints through the actual signal decision path for both long and short, plus stale/wide-spread/low-liquidity/contradictory-flow veto cases.
+4. Build reproducible chronological walk-forward and ablations (candle baseline, aggressor delta, L2, combined) with fees, observed spread, conservative slippage and realistic LIMIT no-fill/partial-fill assumptions. No performance claim until data coverage and sample size are sufficient.
+5. Keep all live execution disabled; do not change thresholds or entry policy without measured incremental out-of-sample evidence.
+
+### Next run acceptance boundary
+- First inspect the latest main, open PRs/issues, C46 modules and new workflow runs. Then implement one focused C46 code/test change on a branch from latest main, run PR-head CI, inspect the complete diff and merge only after all required checks pass. If local execution remains unavailable, rely only on actual PR-head Actions evidence and keep the PR open until checks finish.

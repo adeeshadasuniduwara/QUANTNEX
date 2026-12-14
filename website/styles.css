@@ -8,3 +8,5 @@
 .divider-line{height:1px;background:var(--line);margin:22px 0}
 .footer-meta{margin-top:12px}
 .center-actions{justify-content:center}
+
+.muted-text{color:var(--muted)}

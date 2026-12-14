@@ -57,7 +57,7 @@ for asset in parser.local_assets:
         parser.errors.append(f"Missing local asset: {asset}")
 
 if parser.errors:
-    print("\\n".join(f"ERROR: {item}" for item in parser.errors))
+    print("\n".join(f"ERROR: {item}" for item in parser.errors))
     sys.exit(1)
 
 print(f"Website validation passed: {len(parser.ids)} unique IDs, {len(parser.anchors)} in-page links, {len(parser.local_assets)} local assets.")

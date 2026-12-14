@@ -1,6 +1,11 @@
 name: Deploy QUANTNEX website
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "website/**"
+      - ".github/workflows/deploy-website.yml"
   push:
     branches: [main]
     paths:
@@ -18,7 +23,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate website HTML and local assets
+        run: |
+          python website/validate.py
+          node --check website/app.js
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: validate
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

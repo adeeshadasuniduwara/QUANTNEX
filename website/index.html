@@ -2,81 +2,168 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#080d16">
-  <meta name="description" content="QUANTNEX is a market analysis workspace for crypto and forex traders. Explore charts, market intelligence, trade journaling and advanced tools.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0B0D10">
+  <meta name="description" content="QUANTNEX is a focused trading technology workspace for crypto and forex analysis, charting and trade review.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
-  <meta property="og:title" content="QUANTNEX — Trade with clarity">
-  <meta property="og:description" content="One focused workspace for crypto and forex market analysis.">
+  <meta property="og:title" content="QUANTNEX — A clearer view of the market">
+  <meta property="og:description" content="A focused trading workspace. Built for analysis, structure and control.">
   <meta property="og:type" content="website">
-  <title>QUANTNEX — Trade with clarity</title>
+  <title>QUANTNEX — A clearer view of the market</title>
   <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
 </head>
 <body>
-<header class="topbar">
-  <div class="wrap nav">
-    <a class="brand" href="#home" aria-label="QUANTNEX home"><span class="mark">Q</span><span>QUANTNEX<small>TRADE WITH CLARITY</small></span></a>
-    <nav class="navlinks" id="navlinks" aria-label="Main navigation">
-      <a href="#platform">Platform</a><a href="#features">Features</a><a href="#markets">Markets</a><a href="#download">Download</a><a href="#support">Support</a>
-    </nav>
-    <div class="navright">
-      <div class="clock" aria-label="Live Sri Lanka time"><small>🇱🇰 Sri Lanka · Live time</small><strong id="sl-clock">Loading…</strong></div>
-      <a class="btn primary" href="https://github.com/adeeshadasuniduwara/QUANTNEX" target="_blank" rel="noopener noreferrer">Explore GitHub ↗</a>
-      <button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="navlinks">Menu</button>
-    </div>
-  </div>
-</header>
-<main id="home">
-  <section class="hero">
-    <div class="wrap hero-grid">
-      <div>
-        <div class="eyebrow"><span class="pulse"></span> A smarter trading workspace</div>
-        <h1>See the market.<br><span>Find your edge.</span></h1>
-        <p class="lead">A focused workspace for crypto and forex traders. Bring market charts, structured analysis, trade tracking and your workflow together with QUANTNEX.</p>
-        <div class="actions"><a class="btn primary" href="#platform">Discover the platform <span aria-hidden="true">→</span></a><a class="btn ghost" href="https://github.com/adeeshadasuniduwara/QUANTNEX" target="_blank" rel="noopener noreferrer">View source code ↗</a></div>
-        <div class="trust"><span><b class="tick">✓</b> Desktop-first workspace</span><span><b class="tick">✓</b> Crypto & forex focus</span><span><b class="tick">✓</b> Built for clarity</span></div>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <header class="site-header">
+    <div class="container nav-shell">
+      <a class="brand" href="#home" aria-label="QUANTNEX home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 4.5 34 12.5v15L20 35.5 6 27.5v-15L20 4.5Z"/><path d="M13 25V15h5.5c4 0 6.5 2 6.5 5s-2.5 5-6.5 5H13Zm11 0 5 5"/></svg></span>
+        <span class="brand-word">QUANTNEX<span>TRADE WITH CLARITY</span></span>
+      </a>
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav"><span></span><span></span><span></span><b class="sr-only">Open navigation</b></button>
+      <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation">
+        <a href="#platform">Platform</a>
+        <a href="#capabilities">Capabilities</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#roadmap">Development</a>
+      </nav>
+      <div class="nav-actions">
+        <div class="local-time"><span class="time-label">SRI LANKA TIME</span><strong id="sl-clock">--:--:--</strong><small id="sl-date">Loading date</small></div>
+        <a class="button button-outline button-small" href="https://github.com/adeeshadasuniduwara/QUANTNEX" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
       </div>
-      <div class="visual" aria-label="Decorative market chart preview">
-        <div class="terminal">
-          <div class="terminal-head"><div class="dots"><i></i><i></i><i></i></div><small>QUANTNEX VIEW / MARKET OVERVIEW</small><span class="status">LIVE UI PREVIEW</span></div>
-          <div class="pair"><b>BTC / USDT</b><em>Market chart preview</em></div>
-          <svg class="chart" viewBox="0 0 560 250" role="img" aria-label="Illustrative upward market chart">
-            <defs><linearGradient id="linegrad" x1="0" x2="1"><stop stop-color="#44e0c0"/><stop offset="1" stop-color="#6f9fff"/></linearGradient><linearGradient id="areagrad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#44e0c0" stop-opacity=".4"/><stop offset="1" stop-color="#44e0c0" stop-opacity="0"/></linearGradient></defs>
-            <g class="chart-grid"><line x1="0" y1="35" x2="560" y2="35"/><line x1="0" y1="85" x2="560" y2="85"/><line x1="0" y1="135" x2="560" y2="135"/><line x1="0" y1="185" x2="560" y2="185"/><line x1="70" y1="0" x2="70" y2="220"/><line x1="180" y1="0" x2="180" y2="220"/><line x1="290" y1="0" x2="290" y2="220"/><line x1="400" y1="0" x2="400" y2="220"/><line x1="510" y1="0" x2="510" y2="220"/></g>
-            <path class="chart-area" d="M0 180 L35 160 L65 170 L100 130 L135 145 L170 110 L205 128 L240 92 L275 105 L310 75 L345 92 L380 55 L415 70 L450 42 L485 58 L520 24 L560 35 L560 220 L0 220Z"/>
-            <path class="chart-line" d="M0 180 L35 160 L65 170 L100 130 L135 145 L170 110 L205 128 L240 92 L275 105 L310 75 L345 92 L380 55 L415 70 L450 42 L485 58 L520 24 L560 35"/>
-            <circle cx="520" cy="24" r="5" fill="#44e0c0"/><circle cx="520" cy="24" r="11" fill="#44e0c0" opacity=".15"/>
-          </svg>
-          <div class="stats"><div class="stat"><small>WORKSPACE</small><b>QUANTNEX VIEW</b></div><div class="stat"><small>MARKETS</small><b>Crypto · Forex</b></div><div class="stat"><small>DESIGN</small><b>Clarity first</b></div></div>
+    </div>
+  </header>
+
+  <main id="home">
+    <section class="hero section-wrap">
+      <div class="container hero-layout">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> THE TRADING WORKSPACE</div>
+          <h1>Make sense of<br>the <span>markets.</span></h1>
+          <p class="hero-description">A focused environment for crypto and forex traders. Bring chart analysis, market context and trade review into one considered desktop experience.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#platform">Explore QUANTNEX <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="#capabilities">Discover the capabilities <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="hero-meta">
+            <span><i class="meta-dot"></i> DESKTOP-FIRST EXPERIENCE</span>
+            <span>CRYPTO <b>·</b> FOREX</span>
+          </div>
         </div>
-        <div class="float-tag tag-a"><strong>01 / ANALYSE</strong>Read the market structure</div>
-        <div class="float-tag tag-b"><strong>02 / TRACK</strong>Keep your process organised</div>
+
+        <div class="product-stage" aria-label="Illustrative QUANTNEX trading workspace preview">
+          <div class="stage-glow"></div>
+          <div class="app-window">
+            <div class="window-top">
+              <div class="window-brand"><span class="mini-mark">Q</span><b>QUANTNEX</b><span class="window-divider"></span><small>MARKET WORKSPACE</small></div>
+              <div class="window-controls"><i></i><i></i><i></i></div>
+            </div>
+            <div class="window-body">
+              <aside class="mock-sidebar" aria-hidden="true">
+                <div class="side-icon active">⌂</div><div class="side-icon">◫</div><div class="side-icon">⌁</div><div class="side-icon">◈</div><div class="side-icon">⚙</div>
+              </aside>
+              <div class="mock-main">
+                <div class="mock-heading"><div><span class="mock-overline">MARKET OVERVIEW</span><h2>BTC / USDT <em>SPOT</em></h2></div><span class="mock-period">1H <b>⌄</b></span></div>
+                <div class="mock-price"><strong>Market chart preview</strong><span>ILLUSTRATIVE UI</span></div>
+                <div class="chart-wrap">
+                  <div class="chart-y"><span>68,400</span><span>68,200</span><span>68,000</span><span>67,800</span><span>67,600</span></div>
+                  <svg class="mock-chart" viewBox="0 0 520 220" role="img" aria-label="Illustrative candlestick chart, not live market data">
+                    <g class="grid-lines"><path d="M0 20H520M0 65H520M0 110H520M0 155H520M0 200H520"/><path d="M65 0V220M130 0V220M195 0V220M260 0V220M325 0V220M390 0V220M455 0V220"/></g>
+                    <g class="candles">
+                      <path d="M18 95V145M42 76V120M66 91V158M90 65V111M114 80V132M138 53V105M162 67V127M186 39V91M210 51V110M234 31V81M258 49V103M282 24V75M306 37V94M330 17V67M354 29V83M378 13V57M402 28V78M426 8V55M450 18V70M474 5V48M498 14V61"/>
+                      <path class="up" d="M11 110h14v20H11zM35 88h14v21H35zM59 112h14v30H59zM83 78h14v23H83zM107 96h14v19h-14zM131 66h14v25h-14zM155 88h14v23h-14zM179 51h14v24h-14zM203 70h14v22h-14zM227 43h14v22h-14zM251 68h14v19h-14zM275 37h14v22h-14zM299 53h14v22h-14zM323 29h14v23h-14zM347 44h14v20h-14zM371 24h14v21h-14zM395 45h14v19h-14zM419 19h14v21h-14zM443 33h14v20h-14zM467 15h14v19h-14zM491 27h14v19h-14z"/>
+                    </g>
+                    <path class="trend-line" d="M0 155 C65 140 90 125 130 115 S205 91 260 95 S355 54 390 58 S455 27 520 22"/>
+                    <circle class="chart-point" cx="498" cy="25" r="4"/>
+                  </svg>
+                  <div class="chart-x"><span>08:00</span><span>10:00</span><span>12:00</span><span>14:00</span><span>16:00</span></div>
+                </div>
+                <div class="mock-footer"><span><i class="live-indicator"></i> INTERFACE CONCEPT</span><span>CHART · ANALYSIS · REVIEW</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="floating-note note-top"><span class="note-symbol">⌁</span><span><b>QUANTNEX VIEW</b><small>Chart-focused analysis</small></span></div>
+          <div class="floating-note note-bottom"><span class="note-symbol note-symbol-silver">◈</span><span><b>QUANTNEX ADVANCED</b><small>Deeper market inspection</small></span></div>
+          <div class="stage-caption">CONCEPT PREVIEW <span>·</span> NOT A LIVE MARKET FEED</div>
+        </div>
       </div>
-    </div>
-  </section>
-  <div class="market-band" id="markets"><div class="wrap market-row"><strong>One workspace. Multiple markets.</strong><div class="chips"><span class="chip">CRYPTO</span><span class="chip">FOREX</span><span class="chip">BTC / USDT</span><span class="chip">XAU / USD</span><span class="chip">BINANCE DATA</span></div></div></div>
-  <section class="section" id="platform"><div class="wrap">
-    <div class="section-head reveal"><div class="kicker">The platform</div><h2>Built around your trading workflow.</h2><p>Less clutter. A clearer view of the market. Tools designed to help you analyse, plan and review your decisions.</p></div>
-    <div class="feature-grid" id="features">
-      <article class="feature reveal"><div class="iconbox">⌁</div><h3>QUANTNEX VIEW</h3><p>A dedicated chart workspace with market context and technical analysis tools in one place.</p></article>
-      <article class="feature reveal"><div class="iconbox">◈</div><h3>QUANTNEX ADVANCED</h3><p>An expanding advanced-analysis area for order-flow research and deeper market inspection.</p></article>
-      <article class="feature reveal"><div class="iconbox">⌗</div><h3>Trade Journal</h3><p>Organise trade ideas, outcomes and notes so you can review your process over time.</p></article>
-      <article class="feature reveal"><div class="iconbox">⌁</div><h3>Market Intelligence</h3><p>Explore market information and keep your analysis workflow close to your charts.</p></article>
-      <article class="feature reveal"><div class="iconbox">◉</div><h3>Telegram Workspace</h3><p>Connect supported Telegram features and manage notifications from your QUANTNEX setup.</p></article>
-      <article class="feature reveal"><div class="iconbox">⟳</div><h3>Updates & Data</h3><p>Designed with update awareness and persistent local user-data workflows in mind.</p></article>
-    </div>
-  </div></section>
-  <section class="section section-compact"><div class="wrap split">
-    <div class="reveal"><div class="kicker">Designed for focus</div><h2 class="split-title">Your analysis deserves a clean space.</h2><p class="muted-text">QUANTNEX brings essential trading workflows into a consistent desktop experience, with a visual language built around speed, readability and control.</p><div class="checklist"><div><b>✓</b><span>Clear workspace navigation and focused tools</span></div><div><b>✓</b><span>Responsive public website for desktop and mobile</span></div><div><b>✓</b><span>Live Sri Lanka time, shown in Asia/Colombo timezone</span></div><div><b>✓</b><span>Security-conscious static-site defaults</span></div></div></div>
-    <div class="panel reveal"><div class="kicker">QUANTNEX PRINCIPLE</div><h3>Analyse with a plan.<br>Trade with discipline.</h3><p>Markets move quickly. Your process should stay structured. Use tools as decision support, manage risk independently and never treat a signal or chart as a guarantee of results.</p><div class="divider-line"></div><div class="status">A workspace in active development</div></div>
-  </div></section>
-  <section class="section" id="download"><div class="wrap">
-    <div class="release reveal"><div><div class="kicker">Get QUANTNEX</div><h3>Ready to explore the project?</h3><p>Check the official repository for published builds, release notes and the latest project updates.</p></div><a class="btn primary" href="https://github.com/adeeshadasuniduwara/QUANTNEX/releases" target="_blank" rel="noopener noreferrer">View official releases ↗</a></div>
-  </div></section>
-  <section class="section section-compact" id="support"><div class="wrap section-head reveal"><div class="kicker">Stay connected</div><h2>Follow the QUANTNEX journey.</h2><p>Find the source, review project progress and follow official release information through GitHub.</p><div class="actions center-actions"><a class="btn ghost" href="https://github.com/adeeshadasuniduwara/QUANTNEX" target="_blank" rel="noopener noreferrer">GitHub repository ↗</a><a class="btn ghost" href="https://github.com/adeeshadasuniduwara/QUANTNEX/issues" target="_blank" rel="noopener noreferrer">Help & feedback ↗</a></div></div></section>
-</main>
-<footer class="footer"><div class="wrap footer-row"><div><a class="brand" href="#home"><span class="mark">Q</span><span>QUANTNEX<small>TRADE WITH CLARITY</small></span></a><div class="footer-meta">© <span id="year"></span> QUANTNEX. All rights reserved.</div></div><div class="footlinks"><a href="#platform">Platform</a><a href="#download">Releases</a><a href="https://github.com/adeeshadasuniduwara/QUANTNEX" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div><div>Market analysis only · Not financial advice</div></div></footer>
-<script src="./app.js" defer></script>
+      <div class="container hero-bottom"><span>BUILT FOR THE PROCESS, NOT THE NOISE</span><div class="hero-bottom-rule"></div><span>01 / 04</span></div>
+    </section>
+
+    <section class="ticker-band" aria-label="Supported market categories">
+      <div class="container ticker-inner"><span class="ticker-label">MARKETS IN FOCUS</span><div class="ticker-items"><span>CRYPTOCURRENCY</span><i></i><span>FOREX</span><i></i><span>TECHNICAL ANALYSIS</span><i></i><span>MARKET STRUCTURE</span><i></i><span>TRADE REVIEW</span></div></div>
+    </section>
+
+    <section class="section section-platform" id="platform">
+      <div class="container">
+        <div class="section-intro">
+          <div><span class="section-index">01 — THE PLATFORM</span><h2>One workspace.<br><span>A more deliberate process.</span></h2></div>
+          <p>QUANTNEX is being shaped around the way traders work: observe the market, build a thesis, manage a plan and learn from every outcome.</p>
+        </div>
+        <div class="platform-grid">
+          <article class="platform-card card-view">
+            <div class="card-topline"><span>01 / CHARTING</span><span class="card-arrow">↗</span></div>
+            <div class="card-art chart-art" aria-hidden="true"><div class="art-grid"></div><svg viewBox="0 0 380 130"><path d="M0 105 28 88 54 96 82 62 110 75 138 48 166 58 194 35 222 52 250 23 278 37 306 12 334 28 380 5" fill="none" stroke="#DBE5F1" stroke-width="2"/><path d="M0 105 28 88 54 96 82 62 110 75 138 48 166 58 194 35 222 52 250 23 278 37 306 12 334 28 380 5V130H0Z" fill="url(#chartFade)"/><defs><linearGradient id="chartFade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#DBE5F1" stop-opacity=".2"/><stop offset="1" stop-color="#DBE5F1" stop-opacity="0"/></linearGradient></defs></svg></div>
+            <h3>QUANTNEX VIEW</h3><p>A dedicated chart environment for reading price action, applying technical tools and keeping your analysis in focus.</p><a href="#capabilities" class="card-link">Explore charting <span>→</span></a>
+          </article>
+          <article class="platform-card card-advanced">
+            <div class="card-topline"><span>02 / MARKET DEPTH</span><span class="card-arrow">↗</span></div>
+            <div class="card-art depth-art" aria-hidden="true"><div class="depth-columns"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="depth-line"></div></div>
+            <h3>QUANTNEX ADVANCED</h3><p>An evolving analysis space for order-flow concepts, liquidity behaviour and more detailed market inspection.</p><a href="#capabilities" class="card-link">Explore advanced tools <span>→</span></a>
+          </article>
+          <article class="platform-card card-journal">
+            <div class="card-topline"><span>03 / TRADE PROCESS</span><span class="card-arrow">↗</span></div>
+            <div class="card-art journal-art" aria-hidden="true"><div class="journal-sheet"><span></span><span></span><span></span><span></span><span></span><span></span><b>REVIEW</b></div><div class="journal-stamp">Q</div></div>
+            <h3>TRADE JOURNAL</h3><p>Keep trade notes, decisions and outcomes organised so your process can be reviewed with context.</p><a href="#workflow" class="card-link">Explore the workflow <span>→</span></a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-capabilities" id="capabilities">
+      <div class="container capabilities-layout">
+        <div class="capabilities-copy"><span class="section-index">02 — CAPABILITIES</span><h2>Tools with a<br><span>clear purpose.</span></h2><p>Each part of QUANTNEX is designed to support a specific part of the trading routine. No clutter for the sake of complexity.</p><a class="button button-outline" href="https://github.com/adeeshadasuniduwara/QUANTNEX" target="_blank" rel="noopener noreferrer">Explore the project <span>↗</span></a></div>
+        <div class="capability-list">
+          <article><span class="cap-number">01</span><div><h3>Multi-market perspective</h3><p>Crypto and forex analysis in a consistent workspace.</p></div><span class="cap-mark">↗</span></article>
+          <article><span class="cap-number">02</span><div><h3>Technical analysis</h3><p>Chart tools and market context to support structured decisions.</p></div><span class="cap-mark">↗</span></article>
+          <article><span class="cap-number">03</span><div><h3>Signal & trade review</h3><p>Organise ideas, entries, risk levels and recorded outcomes.</p></div><span class="cap-mark">↗</span></article>
+          <article><span class="cap-number">04</span><div><h3>Personal workspace</h3><p>Settings and user data designed around a local desktop workflow.</p></div><span class="cap-mark">↗</span></article>
+          <article><span class="cap-number">05</span><div><h3>Connected notifications</h3><p>Telegram integration for supported alerts and updates.</p></div><span class="cap-mark">↗</span></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-workflow" id="workflow">
+      <div class="container">
+        <div class="workflow-heading"><span class="section-index">03 — THE WORKFLOW</span><h2>From observation<br>to <span>reflection.</span></h2><p>A simple framework for keeping the process structured.</p></div>
+        <div class="workflow-steps">
+          <article><span class="step-count">01</span><div class="step-icon">⌕</div><h3>Observe</h3><p>Study the market and identify the conditions that matter.</p></article>
+          <div class="step-connector"></div>
+          <article><span class="step-count">02</span><div class="step-icon">⌁</div><h3>Analyse</h3><p>Build a clear thesis with chart context and defined risk.</p></article>
+          <div class="step-connector"></div>
+          <article><span class="step-count">03</span><div class="step-icon">◈</div><h3>Manage</h3><p>Keep the plan, notes and trade decisions organised.</p></article>
+          <div class="step-connector"></div>
+          <article><span class="step-count">04</span><div class="step-icon">↗</div><h3>Review</h3><p>Look back at outcomes and improve the process over time.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-development" id="roadmap">
+      <div class="container development-panel">
+        <div class="development-copy"><span class="section-index">04 — DEVELOPMENT</span><h2>Built with intent.<br><span>Improved continuously.</span></h2><p>QUANTNEX is an actively evolving project. Follow the repository for verified changes, development notes and published release information.</p><a class="button button-primary" href="https://github.com/adeeshadasuniduwara/QUANTNEX" target="_blank" rel="noopener noreferrer">Follow development <span>↗</span></a></div>
+        <div class="development-aside"><div class="dev-row"><span class="dev-symbol">01</span><div><b>Product development</b><small>New capabilities and refinements</small></div><span class="dev-state">ONGOING</span></div><div class="dev-row"><span class="dev-symbol">02</span><div><b>Quality & reliability</b><small>Validation and continuous improvements</small></div><span class="dev-state">ONGOING</span></div><div class="dev-row"><span class="dev-symbol">03</span><div><b>Project updates</b><small>Follow changes on GitHub</small></div><span class="dev-state">PUBLIC LOG</span></div><div class="dev-footnote">Features and availability may change as development progresses.</div></div>
+      </div>
+    </section>
+
+    <section class="section section-disclaimer"><div class="container disclaimer-inner"><span class="disclaimer-mark">i</span><p><b>A note on trading risk.</b> QUANTNEX is a market-analysis and workflow tool. It does not guarantee trading results or remove market risk. Always verify information and make independent decisions.</p></div></section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-main"><div class="footer-brand"><a class="brand" href="#home"><span class="brand-mark"><svg viewBox="0 0 40 40"><path d="M20 4.5 34 12.5v15L20 35.5 6 27.5v-15L20 4.5Z"/><path d="M13 25V15h5.5c4 0 6.5 2 6.5 5s-2.5 5-6.5 5H13Zm11 0 5 5"/></svg></span><span class="brand-word">QUANTNEX<span>TRADE WITH CLARITY</span></span></a><p>A clearer view of the market.</p></div><div class="footer-links"><div><b>EXPLORE</b><a href="#platform">Platform</a><a href="#capabilities">Capabilities</a><a href="#workflow">Workflow</a></div><div><b>PROJECT</b><a href="#roadmap">Development</a><a href="https://github.com/adeeshadasuniduwara/QUANTNEX" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="https://github.com/adeeshadasuniduwara/QUANTNEX/issues" target="_blank" rel="noopener noreferrer">Support & feedback ↗</a></div></div></div>
+    <div class="container footer-bottom"><span>© <span id="year"></span> QUANTNEX. ALL RIGHTS RESERVED.</span><span>CRAFTED FOR CLARITY <i>✳</i></span><span>COLOMBO <b id="footer-time">--:--</b></span></div>
+  </footer>
 </body>
 </html>

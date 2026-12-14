@@ -13,7 +13,7 @@ The clock uses the IANA timezone `Asia/Colombo` with the browser's `Intl.DateTim
 ## Security notes
 
 - No third-party JavaScript, trackers, external fonts or analytics.
-- A restrictive Content Security Policy is included in the HTML.
+- A restrictive Content Security Policy is included in the HTML. CSS and JavaScript are served from local files and inline scripts/styles are not required.
 - `_headers` adds security response headers on hosts that support the Cloudflare Pages / Netlify headers-file convention.
 - All external links use `rel="noopener noreferrer"`.
 - No secrets, API keys or private configuration belong in this static site.

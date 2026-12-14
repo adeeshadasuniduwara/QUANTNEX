@@ -1,23 +1,30 @@
 (() => {
   'use strict';
   const clock = document.getElementById('sl-clock');
+  const date = document.getElementById('sl-date');
+  const footerTime = document.getElementById('footer-time');
   const year = document.getElementById('year');
   const timeFormat = new Intl.DateTimeFormat('en-LK', {
-    timeZone: 'Asia/Colombo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+    timeZone: 'Asia/Colombo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  });
+  const shortTime = new Intl.DateTimeFormat('en-LK', {
+    timeZone: 'Asia/Colombo', hour: '2-digit', minute: '2-digit', hour12: false
   });
   const dateFormat = new Intl.DateTimeFormat('en-LK', {
-    timeZone: 'Asia/Colombo', day: '2-digit', month: 'short', year: 'numeric'
+    timeZone: 'Asia/Colombo', weekday: 'short', day: '2-digit', month: 'short', year: 'numeric'
   });
-  function updateSriLankaClock() {
+  function updateClock() {
     const now = new Date();
-    if (clock) clock.textContent = dateFormat.format(now) + ' · ' + timeFormat.format(now);
-    if (year) year.textContent = new Intl.DateTimeFormat('en', {timeZone:'Asia/Colombo',year:'numeric'}).format(now);
+    if (clock) clock.textContent = timeFormat.format(now);
+    if (date) date.textContent = dateFormat.format(now);
+    if (footerTime) footerTime.textContent = shortTime.format(now);
+    if (year) year.textContent = new Intl.DateTimeFormat('en', {timeZone: 'Asia/Colombo', year: 'numeric'}).format(now);
   }
-  updateSriLankaClock();
-  window.setInterval(updateSriLankaClock, 1000);
+  updateClock();
+  window.setInterval(updateClock, 1000);
 
-  const menu = document.getElementById('menu');
-  const nav = document.getElementById('navlinks');
+  const menu = document.getElementById('menu-toggle');
+  const nav = document.getElementById('primary-nav');
   if (menu && nav) {
     menu.addEventListener('click', () => {
       const expanded = menu.getAttribute('aria-expanded') === 'true';
@@ -28,19 +35,11 @@
       nav.classList.remove('open');
       menu.setAttribute('aria-expanded', 'false');
     }));
-  }
-  const items = document.querySelectorAll('.reveal');
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('visible');
-          observer.unobserve(entry.target);
-        }
-      });
-    }, {threshold: 0.12});
-    items.forEach(item => observer.observe(item));
-  } else {
-    items.forEach(item => item.classList.add('visible'));
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        nav.classList.remove('open');
+        menu.setAttribute('aria-expanded', 'false');
+      }
+    });
   }
 })();

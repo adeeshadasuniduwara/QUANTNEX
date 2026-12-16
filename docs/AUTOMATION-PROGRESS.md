@@ -2295,3 +2295,31 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 4. Add chronological OOS comparisons for candle-only baseline, aggressor-only, L2-only and combined evidence. Include fees, spread, slippage, maker/taker assumptions, limit non-fill and partial-fill handling; report sample count and all risk metrics only when supported.
 5. Keep CVD/session delta diagnostic rather than predictive until the ablations show incremental out-of-sample value. Do not weaken quality gates or enable live execution.
 6. Recheck scheduled smoke output and latest-main CI before the next implementation PR. Keep Spot, USDⓈ-M and COIN-M coverage claims separate.
+
+
+## Automation Run 12 — fresh scheduled live smoke follow-up (2026-12-16)
+
+**Main audited:** `d5ef13729aafbcc888bc2d5db4e1db29df21b018`.  
+**Scheduled run:** [#49638011785](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/49638011785), run #32, 2026-12-15 20:19 UTC, completed successfully.
+
+### Fresh public-provider observations
+
+- Binance Spot `exchangeInfo` returned **1,395 eligible pairs**. The workflow completed its deterministic rotating **20-symbol** sample: 20 successful candle scans, 0 provider/error failures and 0 insufficient-history skips. All 20 returned WAIT; one reached 8/10 but was still correctly vetoed because neither a safe MARKET entry nor a technically justified LIMIT retracement met execution checks. This is not an exhaustive scan and does not establish a live signal or strategy edge.
+- The independent BTCUSDT Spot Order Flow probe was READY: 1,000 observed aggTrades, delta ratio +0.6018, spread 0.0022 bps, depth imbalance +0.8911, CVD 19.59 with scope `SINCE_STATE_SEED`. It is a bounded seed-scoped observation, not complete UTC-session CVD or a full footprint.
+- USDⓈ-M exchangeInfo returned HTTP 451 from the GitHub runner. No Futures universe or signal scan completed; this is provider access restriction, not WAIT or successful Futures validation. COIN-M remains unsupported.
+- All workflow steps completed successfully. The job's green status means the smoke script handled provider states without errors; it does not prove all markets are accessible or the strategy is profitable.
+
+### C46 continuation and current limitations
+
+- Reconfirmed production modules: Spot signal engine, method registry, live Spot Order Flow manager/state machine, raw-event replay and causal candle/checkpoint research join. Deterministic synthetic BUY/SELL pipeline fixtures exist, but they do not replace a multi-session historical trade/depth replay or independent OOS evaluation.
+- Keep Spot as the only market with verified live sequence-validated Order Flow and adaptive analytical MARKET/LIMIT selection. USDⓈ-M has a separate candle-only signal path in code but this runner cannot validate it; COIN-M is unsupported.
+- No local checkout/runtime was available in this run; no pytest, local static analysis or local secret scan is claimed. No new live directional signal or profitability metrics are claimed.
+- No production code, score thresholds, credentials, exchange permissions or order-placement paths changed.
+
+### Exact next engineering work
+
+1. Implement a bounded multi-minute/multi-session Spot raw-event capture/replay harness with explicit expected bucket cadence, stable seed identity, UTC rollover and capture-gap markers; never upgrade bounded coverage into a full-session claim.
+2. Add hand-computed multi-session CVD/session-delta fixtures spanning reconnects, duplicates, missing buckets, exact REST ID backfill, UTC rollover and invalid depth sequence; assert fail-closed state at each boundary.
+3. Feed replay-derived checkpoints through the existing causal research join and actual signal decision path for BUY and SELL cases; include stale/contradictory/false-sweep/wide-spread/low-liquidity negative fixtures.
+4. Add chronological cost-aware ablations (candle baseline, aggressor-only, L2-only, combined) with fees, spread, slippage and conservative LIMIT no-fill/partial-fill handling. Report sample size and risk metrics only from actual outcomes.
+5. Keep CVD/session delta diagnostic until incremental OOS value is demonstrated. Preserve all hard vetoes and paper-only safety.

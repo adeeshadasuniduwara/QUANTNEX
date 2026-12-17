@@ -2323,3 +2323,42 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 3. Feed replay-derived checkpoints through the existing causal research join and actual signal decision path for BUY and SELL cases; include stale/contradictory/false-sweep/wide-spread/low-liquidity negative fixtures.
 4. Add chronological cost-aware ablations (candle baseline, aggressor-only, L2-only, combined) with fees, spread, slippage and conservative LIMIT no-fill/partial-fill handling. Report sample size and risk metrics only from actual outcomes.
 5. Keep CVD/session delta diagnostic until incremental OOS value is demonstrated. Preserve all hard vetoes and paper-only safety.
+
+## Automation continuation — 2026-12-17 (Run 11 follow-through)
+
+### Repository and open-work audit
+
+- Audited current `main`: `d5ef13729aafbcc888bc2d5db4e1db29df21b018` (latest commit removes the public website/Pages deployment; QUANTNEX app workspace remains).
+- Open issues: none returned by the repository issue search.
+- Open PRs include #362 (current C46 continuation record), older documentation checkpoints #357/#355/#348/#347, and older unrelated feature/integration PRs. No unrelated PR was changed or merged.
+- PR #362 head `51aa62ba3c89631886810644299093f1d6cbbc5e` compares as 2 commits ahead, 0 behind current main; GitHub reports mergeable/clean. The head currently has zero check runs. It remains unmerged pending fresh required checks and review.
+- The signal smoke workflow is scheduled daily at 01:17 UTC and also supports manual dispatch.
+
+### Fresh live-provider evidence
+
+Scheduled workflow [run #49795533453](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/49795533453) completed successfully on the exact current main SHA on 2026-12-16 12:22 UTC.
+
+- Binance Spot exchangeInfo discovered **1,395 eligible Spot pairs**.
+- The workflow scanned a rotating sample of **20** pairs: 20 candle scans completed, all 20 returned WAIT, with zero provider/error failures and zero insufficient-history skips.
+- Two sampled pairs reached confluence 8/10 but correctly remained WAIT because neither a safe MARKET entry nor a technically justified LIMIT retracement passed spread/liquidity/execution checks. This is evidence that the execution gate is active, not evidence of a missed valid trade.
+- The independent Spot Order Flow probe for USDCUSDT reached READY with 1,000 public aggTrades, delta ratio -0.3274, spread 0.0999 bps, depth imbalance -0.208 and CVD -1.404e6. CVD scope is explicitly `SINCE_STATE_SEED`; this is not complete UTC-session CVD or full-session delta.
+- USDⓈ-M exchangeInfo returned HTTP 451 from the runner. No Futures universe was scanned; the workflow correctly reports provider restriction rather than treating it as WAIT or successful Futures validation.
+- This run is sampled live-provider health evidence only. It does not prove a live signal, exhaustive per-run scanning, strategy profitability, or out-of-sample expectancy.
+
+### Current architecture and acceptance boundary
+
+- The smoke workflow dynamically discovers the Spot universe and separately attempts USDⓈ-M perpetual discovery; the 20-pair sample is a rotating smoke subset, not the full-universe scanner.
+- Spot has public aggTrade aggressor-side inference and sequence-validated L2 Order Flow through a bounded on-demand stream manager. Aggressor delta is not a venue-independent quoted bid/ask footprint; candle volume is not substituted for trade-side volume.
+- Existing Spot replay research joins receive-time checkpoints causally to closed candles, but the documented C46 requirement remains multi-minute/multi-session archive coverage, stable seed/UTC rollover, complete checkpoint cadence, and cost-aware chronological ablations.
+- USDⓈ-M is not fully validated on this runner because of HTTP 451. Its existing candle path must not be described as complete Futures Order Flow or adaptive MARKET/LIMIT execution. COIN-M remains unsupported.
+- No local runtime was available in this automation run; no local pytest execution is claimed. The live smoke workflow itself is not a substitute for deterministic replay tests.
+
+### Exact next engineering steps (C46)
+
+1. On a runner with reliable public Binance Spot access, capture a multi-minute and multi-session dataset with expected checkpoint cadence, explicit UTC session anchor, stable CVD seed, and receive-time metadata.
+2. Make replay completeness measurable: count expected/observed checkpoints, detect missing intervals, reconnects, duplicate/regressing aggregate-trade IDs, seed changes, and L2 sequence invalidation. Incomplete sessions must fail closed.
+3. Join each closed candle only to the latest receive-time checkpoint at or before its close; never use a future checkpoint. Prove this through replay-derived end-to-end BUY and SELL fixtures.
+4. Add negative replay cases for session rollover, reconnect/backfill, missing segments, contradictory CVD, stale trades/depth and sequence gaps.
+5. Compare candle-only baseline, aggressor-delta-only, L2-only and combined evidence on chronological out-of-sample windows. Include fees, spread, slippage, funding where applicable, and limit non-fill/partial-fill assumptions. Report sample size, coverage, trade count, win rate, expectancy, profit factor, max drawdown and costs only when the dataset supports them.
+6. Keep USDⓈ-M blocked status explicit until a runner can reach authoritative Futures endpoints and independently validate its market data and Order Flow. Do not broaden COIN-M claims.
+7. Do not merge PR #362 until fresh required checks pass on its final head and its one-file diff is reviewed against current main. Do not claim the signal-engine milestone complete.

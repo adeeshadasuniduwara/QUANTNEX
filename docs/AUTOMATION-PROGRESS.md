@@ -2362,3 +2362,37 @@ Scheduled workflow [run #49795533453](https://github.com/adeeshadasuniduwara/QUA
 5. Compare candle-only baseline, aggressor-delta-only, L2-only and combined evidence on chronological out-of-sample windows. Include fees, spread, slippage, funding where applicable, and limit non-fill/partial-fill assumptions. Report sample size, coverage, trade count, win rate, expectancy, profit factor, max drawdown and costs only when the dataset supports them.
 6. Keep USDⓈ-M blocked status explicit until a runner can reach authoritative Futures endpoints and independently validate its market data and Order Flow. Do not broaden COIN-M claims.
 7. Do not merge PR #362 until fresh required checks pass on its final head and its one-file diff is reviewed against current main. Do not claim the signal-engine milestone complete.
+
+
+## Automation Run 11 — 2026-12-18 live smoke re-audit and C46 continuation
+
+### Repository state
+
+- Latest observed `main` commit: `d5ef13729aafbcc888bc2d5db4e1db29df21b018` (remove public website/Pages deployment; app workspace retained).
+- Open issue search returned none. PR #362 remains the active C46 documentation checkpoint; older open documentation and unrelated feature PRs remain untouched.
+- PR #362 changes only `docs/AUTOMATION-PROGRESS.md`. It remains open; do not merge until its final-head required checks are green and the complete diff is reviewed against current `main`.
+- Live smoke workflow remains scheduled daily at 01:17 UTC, with manual dispatch. It uses dynamic exchangeInfo discovery plus a rotating sample; this is not exhaustive full-universe scanning per run.
+
+### Latest scheduled live read-only evidence
+
+Workflow [run #50240951903](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/50240951903) completed successfully on 2026-12-18 (workflow job 154953151980).
+
+- Binance Spot exchangeInfo discovered **1,393 eligible pairs**. The rotating smoke subset scanned **20/20** successfully; all 20 returned WAIT (confluence 2–7/10), with zero provider/error failures and zero insufficient-history skips. Order Flow was correctly not evaluated for those symbols because no directional setup qualified.
+- Independent USDCUSDT Spot Order Flow health probe reached READY: 1,000 public aggTrades, delta ratio **+0.3382**, spread **0.09988 bps**, depth imbalance **+0.1836**. CVD scope is **SINCE_STATE_SEED**, not a complete UTC session or full-session delta claim.
+- USDⓈ-M returned **HTTP 451** from this runner; no Futures universe was scanned. The workflow handles the provider restriction explicitly. COIN-M remains unsupported.
+- This is sampled public-feed health evidence only. It is not a live directional signal, proof of all-pair scan coverage, profitability evidence, or an OOS result.
+
+### Current verified boundary and next work
+
+- Dynamic Spot symbol discovery and rotating sample monitoring are present. The smoke test does not scan all 1,393 pairs in a single run.
+- Spot aggTrade taker-side inference and sequence-validated L2 are available in the existing on-demand manager; this is not a consolidated cross-venue footprint. Candle volume must never be substituted for observed trade-side volume.
+- C46 remains incomplete: multi-minute/multi-session capture with expected checkpoint cadence, stable seed and UTC rollover; replay-derived end-to-end BUY/SELL signal tests; negative reconnect/gap/sequence/staleness cases; and chronological cost-aware OOS ablations are still required.
+- USDⓈ-M is not independently validated here due to HTTP 451. Do not claim full Futures Order Flow or adaptive execution. COIN-M is unsupported.
+- No local checkout/runtime was available through the GitHub connector; no local pytest, static-analysis or secret-scan result is claimed. The scheduled smoke is not a substitute for deterministic replay validation.
+
+Exact next steps:
+1. Obtain reliable public Spot runner access for multi-session raw-event capture with receive-time metadata and expected checkpoint cadence.
+2. Add hand-computed UTC session/CVD fixtures covering duplicates, reconnect/backfill, missing intervals, seed changes, UTC rollover and invalid L2 sequence; incomplete data must fail closed.
+3. Exercise replay-derived checkpoints through the causal candle join and actual decision path for both BUY and SELL, plus false-sweep, contradictory-delta, stale-feed, wide-spread and low-liquidity vetoes.
+4. Run chronological baseline/aggressor-only/L2-only/combined ablations with fees, spread, slippage and conservative LIMIT no-fill/partial-fill assumptions; publish risk metrics only when sample coverage supports them.
+5. Keep PR #362 unmerged until required checks pass on its final head and the one-file diff is reviewed; then verify post-merge main and CI.

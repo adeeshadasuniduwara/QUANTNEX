@@ -2396,3 +2396,38 @@ Exact next steps:
 3. Exercise replay-derived checkpoints through the causal candle join and actual decision path for both BUY and SELL, plus false-sweep, contradictory-delta, stale-feed, wide-spread and low-liquidity vetoes.
 4. Run chronological baseline/aggressor-only/L2-only/combined ablations with fees, spread, slippage and conservative LIMIT no-fill/partial-fill assumptions; publish risk metrics only when sample coverage supports them.
 5. Keep PR #362 unmerged until required checks pass on its final head and the one-file diff is reviewed; then verify post-merge main and CI.
+
+
+
+## Automation Run 11 — 2026-12-19 continuation audit (C46 remains open)
+
+### Repository checkpoint
+
+- Re-verified `main` at `d5ef13729aafbcc888bc2d5db4e1db29df21b018`; commit subject: remove the public website/Pages deployment while retaining the application workspace.
+- Open-issue search returned no issues. PR #362 remains the active C46 documentation checkpoint; it is four commits ahead of `main`, zero behind, and its compare shows exactly one intended changed file: this progress log (150 additions at the time of this audit). Other open order-flow/signal documentation PRs (#340, #347, #348, #355, #357) are older checkpoints; unrelated feature PRs were not modified.
+- The repository's latest available live smoke evidence remains workflow run [#50240951903](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/50240951903), completed 2026-12-18. A fresh 2026-12-19 scheduled run could not be independently retrieved through the available GitHub Actions connector in this run. Do not infer a new run or fresh live data from the prior result.
+- The live smoke workflow is scheduled daily and scans a rotating 20-symbol sample from dynamically discovered exchangeInfo universes; it is not an exhaustive all-pairs scan per invocation.
+
+### Current code audit
+
+- `backend/app/signal_engine.py` resolves the Binance Spot symbol universe dynamically from `/api/v3/exchangeInfo` with a five-minute cache. The legacy `CRYPTO_SYMBOLS` constant remains for compatibility; it is not the authoritative discovery universe.
+- The Spot signal path already combines the existing candle/SMC rules with `signal_methods.py` evidence registry, symbol-specific exchange filters, fee/spread/slippage/liquidity gates, and analytical MARKET/LIMIT selection. The registry explicitly labels evidence and does not claim calibrated win probabilities.
+- Spot live Order Flow is separately managed and bounded. Binance aggTrade `buyer-is-maker` semantics infer aggressor side (`m=false` aggressive buy; `m=true` aggressive sell); this is not consolidated quoted bid/ask volume. The L2 state is exposed only after snapshot/diff sequence validation. OHLCV is not used to fabricate trade delta.
+- CVD remains bounded by a verified stream/capture seed unless a contiguous prefix is proven. The C45 UTC-session bootstrap only establishes the full UTC prefix when the exact first-to-latest aggregate-trade ID range fits within the bounded 1,000-event response and passes validation; busy symbols fall back rather than claiming complete session delta.
+- The causal replay join in `signal_research_dataset.py` uses only receive-time checkpoints at or before a closed candle boundary and rejects future, stale, gapped, seed-changing or sequence-invalid observations. Existing end-to-end replay tests cover deterministic BUY/SELL fixtures and negative cases, but these fixtures do not establish historical edge.
+- USDⓈ-M has a separate public candle/signal adapter and dynamic exchangeInfo discovery in code. Its signal engine documentation explicitly says no Futures Order Flow, CVD/session delta, funding/OI/liquidation integration, adaptive LIMIT contract or order placement is enabled. The GitHub runner's latest documented exchangeInfo restriction is HTTP 451, so live Futures coverage remains unverified here. COIN-M remains unsupported.
+- The fetched current-main commit combined status returned no status entries; this is not evidence that CI passed. The connector did not expose a repository-wide workflow-run listing or workflow-dispatch action in this run. No local checkout/runtime was available, so no local pytest, static-analysis, replay benchmark or secret-scan result is claimed.
+
+### Latest live smoke evidence (unchanged; 2026-12-18)
+
+Workflow [#50240951903](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/50240951903) discovered **1,393 eligible Binance Spot pairs** and successfully scanned **20/20 rotating sample pairs**, all WAIT (confluence 2–7/10), with zero provider errors or insufficient-history skips. The independent USDCUSDT Spot Order Flow probe reached READY with 1,000 public aggTrades, delta ratio +0.3382, spread 0.09988 bps and depth imbalance +0.1836. CVD scope was SINCE_STATE_SEED. USDⓈ-M returned HTTP 451; no Futures universe was scanned. This is sampled feed-health evidence only—not a live directional signal, exhaustive market scan, or profitability result.
+
+### C46 acceptance remains unmet
+
+1. Capture multiple minutes and multiple UTC sessions with expected checkpoint cadence, stable CVD seed, receive-time timestamps and explicit UTC rollover on a runner with reliable Binance Spot access.
+2. Quantify expected versus observed checkpoints and detect missing intervals, reconnect/backfill, duplicate/regressing aggregate-trade IDs, seed changes and invalid L2 sequence. Any incomplete window must fail closed.
+3. Verify hand-computed CVD and UTC session-delta results across session boundaries, including duplicate events, reconnects, gaps and seed resets.
+4. Pass replay-derived synchronized candle/trade/book checkpoints through the real signal decision path for BUY and SELL, retaining false-sweep, contradictory-delta, stale-feed, wide-spread, low-liquidity and sequence-gap vetoes.
+5. Run chronological candle-only, aggressor-delta-only, L2-only and combined ablations with fees, spread, slippage and conservative LIMIT no-fill/partial-fill assumptions. Report sample size, coverage, trade count, win rate, expectancy, profit factor, max drawdown and costs only when supported.
+6. Keep USDⓈ-M live validation blocked until authoritative endpoints are reachable from the runner; do not infer support from the candle adapter alone. Keep COIN-M explicitly unsupported.
+7. Do not merge PR #362 until final-head required checks are visible and green and its complete one-file diff is reviewed against current `main`. This documentation update itself is not a substitute for C46 implementation or test evidence.

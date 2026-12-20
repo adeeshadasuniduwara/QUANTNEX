@@ -229,3 +229,39 @@ Do not convert static code inspection or CI success into a claim that a real ext
 - Source supervisor automatic update interval was verified at 300 seconds. It installs verified main-branch source with rollback after health-check failure; requires the local supervisor to be running.
 - Telegram announce workflow failure was separate from build/test checks.
 - Local browser rendering and live feed checks remain pending on the user's device. Trade-side browser Delta/CVD and sequence-validated full depth remain unsupported in this UI phase.
+
+
+## Update 033 — Binance signal-engine and order-flow continuation audit (2026-12-20)
+
+### Verified current architecture
+
+- Binance Spot symbol discovery is sourced from `/api/v3/exchangeInfo`, cached for five minutes, and filters for `TRADING`, Spot permission, valid alphanumeric base+quote symbols and symbol-specific exchange filters. The legacy `CRYPTO_SYMBOLS` set is documented in code as compatibility-only; it is not the new authoritative universe.
+- USDⓈ-M Futures has a separate exchange-metadata path and a separate signal engine. The current Futures engine explicitly limits eligible contracts to active crypto COIN-backed USDⓈ-M perpetuals; this must not be described as all Binance Futures. COIN-M Futures has no verified signal-engine support.
+- Spot execution context reads current best bid/ask and depth, and preserves tick, lot, market-lot and notional constraints. The Spot decision path can emit MARKET or a technically located LIMIT candidate. A LIMIT candidate is not an execution/fill guarantee.
+- The modular strategy registry currently includes EMA trend, MACD momentum, RSI range, ADX strength, BOS/MSS structure, liquidity sweep, zone location, higher-timeframe alignment, rolling VWAP proxy, FVG touch, order-block overlap, breaker reclaim, support/resistance touch and premium/discount location. Registry category scoring is explicitly diagnostic-only and is not a calibrated probability or a live decision threshold.
+- Spot order flow uses Binance aggregate trades and sequence-validated depth state. Binance `buyer-is-maker` is used to infer aggressor side; this is not consolidated quoted bid/ask volume. OHLCV is not substituted for observed trade-side volume.
+- Spot CVD divergence is guarded by same-boundary receive-time checkpoints, seed consistency, stream continuity and capture-gap checks. The REST-window delta and recent-window session sample are not automatically a full UTC-session delta. Full-session coverage is only claimed when the caller proves contiguous aggregate-trade IDs from the UTC session seed.
+- USDⓈ-M order flow currently uses observed aggregate-trade aggressor delta and sequence-valid L2 evidence. Its code explicitly reports CVD and full-session delta unavailable, and its execution path currently offers MARKET only; adaptive Futures LIMIT placement/fill modelling is not implemented. Liquidation observations are stream samples, not total-market liquidation volume.
+
+### Live workflow evidence
+
+- `.github/workflows/live-signal-smoke.yml` runs daily and manually. It samples 20 dynamically discovered Spot symbols and 20 dynamically discovered USDⓈ-M symbols; these are bounded smoke samples, not exhaustive per-run signal scans.
+- The latest inspected run on 2026-12-20 (run [50590312405](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/50590312405), commit `d5ef13729aafbcc888bc2d5db4e1db29df21b018`) completed successfully. The job and its live scan step passed. A green smoke job verifies that its bounded read-only checks completed; it does not establish profitable signals, all-symbol coverage, a valid setup in live conditions, or out-of-sample performance.
+- The immediately preceding inspected runs on 2026-12-19 and 2026-12-18 also completed successfully. No inference about win rate is made from these workflow statuses.
+
+### Priority gaps and next engineering sequence
+
+1. Add deterministic end-to-end replay fixtures that traverse the actual signal builder for both long and short setups, with candle structure, order-flow provenance and valid execution constraints. Assert complete payload fields and explicitly label replay output as non-live.
+2. Expand negative replay coverage for stale trades/depth, capture gaps, book sequence reset/resync, contradictory CVD, wide spread, thin depth, invalid tick/lot/notional filters, expiry and duplicate suppression. Keep each test tied to the actual signal-builder decision path rather than only helper functions.
+3. Build a reproducible chronological walk-forward harness with cost assumptions, baseline and ablations. Report metrics only from a documented dataset and fill model; do not treat synthetic fixtures as performance evidence.
+4. Improve USDⓈ-M only after the above fixtures pin its current MARKET-only contract; then evaluate a causal LIMIT candidate and conservative partial-fill model. Do not claim Futures parity with Spot until verified.
+5. Evaluate COIN-M as a separate market type only after its exchange metadata, symbol filters, public streams, contract sizing and execution semantics are implemented and tested.
+6. Keep full-universe discovery separate from bounded live smoke sampling. A future scanner must page/rate-limit across the discovered eligible universe and report per-market coverage, provider errors, skipped symbols and last refresh time.
+
+### Run 11 status and blockers
+
+- No code or trading behaviour was changed in this documentation-only checkpoint.
+- No new branch-level test run was possible in this checkpoint; existing source/test files were inspected, but the live workflow's successful status is not a substitute for local test execution or replay proof.
+- Existing open PR #265 is a draft market-wide Performance Lab/update-cache effort with outstanding scanner, outcome-ledger, integration-test and final-review work. It is not evidence that the signal engine milestone is complete; avoid duplicating its scanner work.
+- Current open issues search returned no open issues. Several older open PRs remain; this audit does not close or merge unrelated work.
+- Next code phase should target actual signal-builder replay fixtures and end-to-end contract verification, then repair the first concrete failure found. Do not lower strategy gates or manufacture a live signal.

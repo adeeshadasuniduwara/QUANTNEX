@@ -265,3 +265,33 @@ Do not convert static code inspection or CI success into a claim that a real ext
 - Existing open PR #265 is a draft market-wide Performance Lab/update-cache effort with outstanding scanner, outcome-ledger, integration-test and final-review work. It is not evidence that the signal engine milestone is complete; avoid duplicating its scanner work.
 - Current open issues search returned no open issues. Several older open PRs remain; this audit does not close or merge unrelated work.
 - Next code phase should target actual signal-builder replay fixtures and end-to-end contract verification, then repair the first concrete failure found. Do not lower strategy gates or manufacture a live signal.
+
+
+## Update 034 — Run 12 continuation audit (2026-12-21)
+
+### Repository and validation inspection
+
+- Current `main` checkpoint remains `d5ef13729aafbcc888bc2d5db4e1db29df21b018` for the audited signal-engine branch base.
+- Re-inspected `backend/app/signal_engine.py`, `backend/app/order_flow_replay.py`, `backend/app/signal_research_dataset.py`, and `backend/tests/test_signal_pipeline_e2e.py`. Existing coverage includes replay-derived BUY and SELL through `build_signal`, a contradictory-delta veto, capture-gap/depth-sequence/stale-event rejection, and future/stale checkpoint rejection. The current end-to-end test file also covers a resting Spot LIMIT candidate, duplicate delivery suppression, stale order flow and several live-path quality vetoes.
+- The replay dataset is deliberately research-only and rejects incomplete or non-causal checkpoints. Its replay checkpoint requires contiguous aggregate-trade state since the capture seed and sequence-validated L2, but this does not establish complete exchange capture or full UTC-session coverage.
+- No reproducible chronological OOS metrics or limit fill/partial-fill evidence were found in the inspected checkpoint. Synthetic fixture success must not be presented as strategy performance.
+
+### Latest scheduled live smoke
+
+- Latest scheduled run returned for the audited main commit: [run #50749604259](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/50749604259), workflow run number 38. The job and the dependency-install and dynamic Spot/USDⓈ-M smoke steps completed successfully.
+- This run record does not expose scan stdout in the retrieved job metadata. Therefore no symbol count, WAIT count, order-flow readiness, or Futures provider outcome is asserted here. The green job status alone is not live signal-quality evidence.
+- Workflow configuration still requests a 20-symbol rotating Spot sample and a 20-contract rotating USDⓈ-M sample. It is not a full-universe scan in one run.
+
+### PR and engineering gate
+
+- PR [#363](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/363) is still open, mergeable according to the PR listing, and changes only this documentation file. Its head is `f14d79cbc438c102a130fde4c098c906012e83ca`; no PR workflow runs or combined commit statuses were returned for that head. Do not merge without visible required checks and a final diff/base review.
+- Open issue search returned zero open issues. Existing unrelated/open PRs were left untouched.
+- This run did not modify production code or strategy thresholds. No local Python runtime/pytest execution was available through the connected GitHub workflow interface, so no local test result is claimed. The source audit found no evidence sufficient to justify a production logic change without running the relevant suites.
+
+### Next implementation target — C47
+
+1. Add a deterministic multi-checkpoint replay dataset fixture spanning a UTC boundary, with explicit capture start/end, expected checkpoint cadence, stable trade seed and depth resynchronization. Test missing interior buckets, reconnect with a new depth snapshot, duplicate aggTrade IDs, and UTC rollover against hand-computed delta/CVD/session values.
+2. Run the actual dataset adapter and signal builder at each eligible candle close; assert no checkpoint after the decision boundary is consumed and no partial capture is promoted to complete session delta.
+3. Add chronological walk-forward/ablation only after a real receive-time archive with documented coverage and fill assumptions is available. Include fees, spread, slippage, funding where applicable, and LIMIT non-fill/partial-fill handling; do not synthesize a performance dataset from the deterministic fixtures.
+4. Preserve Spot as the only market type with replay-to-signal end-to-end evidence. USDⓈ-M remains separate and MARKET-only with provider reachability limitations; COIN-M remains unsupported.
+

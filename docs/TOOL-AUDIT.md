@@ -295,3 +295,39 @@ Do not convert static code inspection or CI success into a claim that a real ext
 3. Add chronological walk-forward/ablation only after a real receive-time archive with documented coverage and fill assumptions is available. Include fees, spread, slippage, funding where applicable, and LIMIT non-fill/partial-fill handling; do not synthesize a performance dataset from the deterministic fixtures.
 4. Preserve Spot as the only market type with replay-to-signal end-to-end evidence. USDⓈ-M remains separate and MARKET-only with provider reachability limitations; COIN-M remains unsupported.
 
+
+
+## Update 035 — Run 13 post-merge continuation audit (2026-12-24)
+
+### Repository checkpoint and PR disposition
+
+- Inspected repository metadata, main, branches, open issues/PRs, recent commits, workflow inventory and the latest Actions runs. Repository is public; default branch is `main`. The current main checkpoint before this note is `d0a492317cd95b637769da606637adc90906470a`.
+- Open issue search returned zero open issues. The latest signal-engine continuation PR was #363; it changed only `docs/TOOL-AUDIT.md` (66 added lines, no deletions), targeted `main`, was mergeable/clean, and had no combined commit statuses reported. It was reviewed as documentation-only and squash-merged. Merge commit: `d0a492317cd95b637769da606637adc90906470a`.
+- Post-merge verification confirmed that `main` points to that merge commit and PR #363 is closed with `merged_at=2026-12-24T06:50:14Z`. No production signal logic or strategy thresholds changed in that PR.
+
+### Live workflow status
+
+- The latest returned `QUANTNEX Live Crypto Signal Smoke` run remains run #40, [2026-12-23 run](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51273761981), completed successfully. Its only job and all listed steps passed, including the bounded dynamic Binance Spot and USDⓈ-M Futures smoke samples.
+- No newer live-signal smoke run appeared in the latest 5-run Actions listing at this checkpoint. A Telegram update-notification workflow was queued against the new documentation merge; it is unrelated to signal validation.
+- Smoke workflow configuration requests 20 Spot symbols and 20 USDⓈ-M contracts per run. This is rotating/bounded coverage, not exhaustive scan of the full eligible exchange universe.
+
+### Code audit and verified limits
+
+- Re-inspected main-branch `backend/app/signal_engine.py`, `backend/app/order_flow_replay.py`, `backend/smoke_signal_engine.py`, `.github/workflows/live-signal-smoke.yml`, and `backend/tests/test_signal_pipeline_e2e.py`.
+- Spot dynamic symbol discovery uses Binance `/api/v3/exchangeInfo`, with a 300-second cache and filters for TRADING/Spot eligibility plus symbol-specific filters. The legacy shortlist remains compatibility-only. USDⓈ-M uses its separate metadata and signal path. COIN-M remains unsupported by the verified signal engine.
+- Spot can produce MARKET or LIMIT candidates with exchange constraints; USDⓈ-M currently remains MARKET-only. Spot replay is causal and distinguishes aggregate-trade aggressor-side inference from quoted bid/ask volume; it does not treat candle volume as observed delta. Spot CVD/session completeness is guarded by capture/seed continuity and must not be described as a full UTC session when only a bounded sample exists.
+- The inspected live run proves bounded provider/smoke workflow completion only. It does not prove full-universe coverage, profitable performance, signal frequency, or local MT5 connectivity.
+
+### Run 13 changes, tests and blockers
+
+- No production code or trading behaviour changed in this run. PR #363's documentation update was merged and post-merge main state was verified.
+- The GitHub connector exposed source inspection and Actions metadata, but no local repository checkout/pytest runtime was available in this run. No new tests were executed and no test result is claimed. The latest live smoke job's green status is not a substitute for deterministic replay or out-of-sample validation.
+- No live signal is asserted. No real orders were placed and no live-money trading was enabled.
+
+### Next engineering phase — C47
+
+1. Start from the current latest `main`, inspect any intervening commits/PRs/workflow results, and create a focused code branch.
+2. Extend the actual receive-time replay dataset path with deterministic multi-checkpoint UTC-boundary and reconnect fixtures; verify hand-computed aggressor delta/CVD, session anchoring, duplicate handling, missing interior buckets and depth snapshot resynchronization.
+3. Run each fixture through the real dataset adapter and signal builder; prove both directions and complete payloads, and prove stale/gapped/partial captures are vetoed. Keep fixtures explicitly replay-only.
+4. Run relevant Python tests and CI before considering a merge. Do not lower strategy gates or infer profitability from synthetic fixtures.
+5. Only after causal archive coverage exists, add chronological walk-forward, baseline/ablation, costs and realistic LIMIT non-fill/partial-fill assumptions. Keep unsupported COIN-M and USDⓈ-M LIMIT limitations explicit until independently verified.

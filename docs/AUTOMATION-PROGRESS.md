@@ -2279,3 +2279,11 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 2. If CI fails, inspect the exact failure and fix the fixture or code on the same focused branch; do not weaken data-quality gates.
 3. After merge, verify the merge SHA on main and run post-merge Backend CI.
 4. Continue with multi-session receive-time archive completeness/cadence and replay-to-signal payload coverage; then build chronological, cost-aware baseline and ablation evaluation. USDⓈ-M remains live-provider blocked here and MARKET-only; COIN-M remains unsupported.
+
+
+### C47 CI and independent public-provider observation (2026-12-25)
+- PR #365 final tested head at this checkpoint: 88df607bbe0a1e654dcd806818befae24daba24e.
+- Backend and Web CI run [#51746111881](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51746111881) passed: 807 tests passed and 3 skipped on Python 3.12; 807 passed and 3 skipped on Python 3.14; Web check passed. Backend CI/schema run [#51746111976](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51746111976) also passed. Existing warnings include async tests skipped because pytest-asyncio is not installed in this job and dependency deprecations; no failure was reported.
+- The Binance connected public-data integration independently returned Spot exchangeInfo with 1,389 TRADING Spot-eligible symbols and USDⓈ-M exchangeInfo with 554 symbols matching the product's documented TRADING + PERPETUAL + underlyingType=COIN + USDT/USDC filter. It also returned bounded BTCUSDT Spot/USDⓈ-M aggTrades and L2 snapshots, plus USDⓈ-M mark/funding and open-interest responses. This confirms endpoint reachability from the connector context only; it does not validate QUANTNEX's GitHub runner or local app provider path.
+- The connector exchangeInfo/trade timestamps were approximately 4–5 minutes ahead of the automation run clock during this spot-check. Those observations were therefore not used as fresh execution inputs or as signal-quality evidence. The GitHub Actions runner's USDⓈ-M HTTP 451 remains an independent environment-specific blocker.
+- CI passing validates the existing test suite plus the new deterministic replay test; it does not establish out-of-sample expectancy, profitability, full-session capture, or all-market live coverage.

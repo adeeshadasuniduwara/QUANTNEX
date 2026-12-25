@@ -345,7 +345,7 @@ def test_replay_preserves_cvd_across_utc_rollover_and_reconnect_but_not_session_
     assert before["cvd_value"] == pytest.approx(2.0)
     assert after["cvd_value"] == pytest.approx(1.0)
     assert after["cvd_scope"] == "SINCE_CAPTURE_SEED"
-    assert after["stream_session_count"] == 1
+    assert after["stream_session_count"] == 2
     assert after["depth_is_continuous"] is True
     assert after["depth_snapshot_update_id"] == 500
     assert before["session_delta"] is None

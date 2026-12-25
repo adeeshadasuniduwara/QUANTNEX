@@ -2271,11 +2271,11 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 ### Validation and merge gate
 - The test change is on the focused branch above. This automation runtime has GitHub source/Actions access but no local repository checkout/pytest runtime, so no local test pass is claimed.
 - Required next checks: run Backend CI on the exact branch head (Python 3.12 and 3.14), inspect the complete one-test diff, verify the fixture's two minute checkpoints and reconnect sequence, and check for unrelated files/secrets. Merge only if the final PR head has all required checks green and its base is current main.
-- No PR is merged in this run; the new test must not be described as passing until CI reports it.
+- Opened PR [#365](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/365) against main. Its initial head is `724d8a1c64520175a608b8a17d94868aed9801e1`; no PR-head workflow runs were visible at the time of this update. The test must not be described as passing until CI reports it.
 - No live-money order was placed and no live trading permission was enabled.
 
 ### Next exact steps
-1. Open a PR from test/spot-replay-utc-rollover-c47-20261225 to main and wait for required CI.
+1. Monitor PR [#365](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/365) for required Backend CI on the final head.
 2. If CI fails, inspect the exact failure and fix the fixture or code on the same focused branch; do not weaken data-quality gates.
 3. After merge, verify the merge SHA on main and run post-merge Backend CI.
 4. Continue with multi-session receive-time archive completeness/cadence and replay-to-signal payload coverage; then build chronological, cost-aware baseline and ablation evaluation. USDⓈ-M remains live-provider blocked here and MARKET-only; COIN-M remains unsupported.

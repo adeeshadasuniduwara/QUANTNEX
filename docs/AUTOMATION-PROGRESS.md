@@ -2246,3 +2246,36 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 3. Merge only if all required checks pass and current-main mergeability is verified; then verify main and post-merge CI.
 4. Measure how often Spot UTC prefixes fit within 1,000 IDs across liquid and illiquid symbols; do not increase request volume without weight/latency evidence.
 5. Continue C46 with multi-session raw-event capture, replay-to-signal fixtures and chronological cost-adjusted method ablations. Keep OOS profitability claims withheld until adequate independent samples exist.
+
+
+## Update 036 — Run 14 live smoke and C47 replay boundary (2026-12-25)
+
+### Repository checkpoint and current PRs
+- Started from verified main commit a8a7e07f27d634cf783054908a99c83070ab8488 (Run 13 audit, 2026-12-24). No open issues were returned by the repository-scoped issue search.
+- Open PR #362 is a documentation-only continuation update from 2026-12-19; its description says it was 5 commits ahead/0 behind at its own inspection and had no PR-head Actions checks. It was not merged or modified. Other older open PRs were left untouched.
+- The current main commit and PR search were re-queried directly; previous chat claims were not used as a repository checkpoint.
+
+### Latest live smoke — run #41
+- Retrieved scheduled run #51535751585, created 2026-12-24 07:25 UTC. Its sole job and all steps completed successfully.
+- Spot exchangeInfo returned 1,389 eligible symbols; the rotating smoke sample scanned 20. All 20 returned WAIT (confluence 3–7/10); there were zero Spot provider/error failures and zero insufficient-history skips.
+- Independent Spot Order Flow probe: USDCUSDT READY, 1,000 aggTrades, delta ratio -0.413, spread 0.0999 bps, depth imbalance +0.03226, CVD -3.849e6 with scope SINCE_STATE_SEED. This is a bounded state-seed observation, not a full UTC-session CVD claim.
+- USDⓈ-M exchangeInfo returned HTTP 451. The smoke job still concluded success because the script reports this access restriction as an explicit unavailable market path and continues the independent Spot checks. Therefore the green job does not establish a successful Futures scan. COIN-M remains unsupported.
+- Workflow remains a daily rotating 20-pair Spot + 20-contract USDⓈ-M sample, not a per-run exhaustive full-universe scan.
+
+### C47 implementation on branch test/spot-replay-utc-rollover-c47-20261225
+- Audited the existing causal Spot raw-event replay and its deterministic suite. Existing tests covered reconnect/depth resnapshot, ID gaps/backfill, stale events and capture-gap vetoes, but did not combine a UTC date rollover with a depth reconnect across two receive-time minute checkpoints.
+- Added a deterministic replay test with hand-computed aggressor flow: +2 base units before UTC midnight and -1 after midnight. Expected CVD is +2 then +1 across the stream reconnect because aggregate-trade IDs are exchange-global. The second depth book must be rebuilt from its new-session snapshot/diff sequence.
+- The test explicitly expects session delta to remain unavailable without a separately proven UTC session-start anchor; a continuous seed-scoped CVD must not be promoted into a full-session delta.
+- Test uses synthetic archived events only. No live signal, historical performance result, strategy threshold change, execution permission or broker order path is involved.
+
+### Validation and merge gate
+- The test change is on the focused branch above. This automation runtime has GitHub source/Actions access but no local repository checkout/pytest runtime, so no local test pass is claimed.
+- Required next checks: run Backend CI on the exact branch head (Python 3.12 and 3.14), inspect the complete one-test diff, verify the fixture's two minute checkpoints and reconnect sequence, and check for unrelated files/secrets. Merge only if the final PR head has all required checks green and its base is current main.
+- No PR is merged in this run; the new test must not be described as passing until CI reports it.
+- No live-money order was placed and no live trading permission was enabled.
+
+### Next exact steps
+1. Open a PR from test/spot-replay-utc-rollover-c47-20261225 to main and wait for required CI.
+2. If CI fails, inspect the exact failure and fix the fixture or code on the same focused branch; do not weaken data-quality gates.
+3. After merge, verify the merge SHA on main and run post-merge Backend CI.
+4. Continue with multi-session receive-time archive completeness/cadence and replay-to-signal payload coverage; then build chronological, cost-aware baseline and ablation evaluation. USDⓈ-M remains live-provider blocked here and MARKET-only; COIN-M remains unsupported.

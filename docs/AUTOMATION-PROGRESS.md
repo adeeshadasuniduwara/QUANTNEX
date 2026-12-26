@@ -2322,3 +2322,9 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 - This run had GitHub and connected public market-data access but no local QUANTNEX checkout or local pytest runtime. No local tests are claimed.
 - The C47 replay test is deterministic synthetic replay evidence, not a live trade and not backtest/OOS performance evidence.
 - Main post-merge CI was queued, not yet completed at the time this document was authored.
+
+
+### C47 post-merge CI follow-up — 2026-12-26
+- Backend CI run [#51910926797](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51910926797) completed successfully on merge SHA `d08d94bab03e01193113cbc2f17969d9aee960d1`; its test and schema jobs passed.
+- Backend/Web CI run [#51910926801](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51910926801) completed successfully on the same merge SHA; Python 3.12 and 3.14 backend test jobs and the Web check all passed.
+- These are post-merge checks for C47. They do not establish replay archive completeness, live trade generation or out-of-sample profitability.

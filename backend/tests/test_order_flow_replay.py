@@ -311,3 +311,45 @@ def test_replay_keeps_same_depth_sequence_ids_when_rebootstrap_occurs_in_new_ses
     assert result[1]["cvd_value"] == pytest.approx(3.5)
     assert result[1]["depth_snapshot_update_id"] == 500
     assert result[1]["depth_is_continuous"] is True
+
+
+def test_replay_preserves_cvd_across_utc_rollover_and_reconnect_but_not_session_delta():
+    """CVD remains seed-scoped across days; UTC session delta needs its own anchor."""
+    midnight = int(datetime(2026, 11, 18, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    events = [
+        _event(1, "depthSnapshot", "REST_BOOTSTRAP", midnight - 10_000, midnight - 9_900,
+               {"lastUpdateId": 499, "bids": [["99.99", "10"]], "asks": [["100.01", "2"]]}, SESSION_A),
+        _event(2, "depthUpdate", "WEBSOCKET_BUFFER", midnight - 4_000, midnight - 3_900,
+               {"U": 500, "u": 500, "E": midnight - 4_000, "b": [], "a": []}, SESSION_A),
+        _event(3, "aggTrade", "WEBSOCKET", midnight - 3_000, midnight - 2_980,
+               {"a": 100, "p": "100", "q": "2", "T": midnight - 3_000, "m": False}, SESSION_A),
+        # Reconnect after UTC midnight: rebuild L2, but preserve exchange-global trade CVD.
+        _event(4, "depthSnapshot", "REST_BOOTSTRAP", midnight + 50_000, midnight + 50_100,
+               {"lastUpdateId": 499, "bids": [["99.99", "10"]], "asks": [["100.01", "2"]]}, SESSION_B),
+        _event(5, "depthUpdate", "WEBSOCKET_BUFFER", midnight + 56_000, midnight + 56_100,
+               {"U": 500, "u": 500, "E": midnight + 56_000, "b": [], "a": []}, SESSION_B),
+        _event(6, "aggTrade", "WEBSOCKET", midnight + 57_000, midnight + 57_020,
+               {"a": 101, "p": "100", "q": "1", "T": midnight + 57_000, "m": True}, SESSION_B),
+    ]
+    replay_now = datetime.fromtimestamp((midnight + 180_000) / 1000, timezone.utc)
+    snapshots = replay_spot_order_flow_events(events, "BTCUSDT", now=replay_now, interval_ms=60_000)
+
+    assert len(snapshots) == 2
+    before, after = snapshots
+    assert before["capture_bucket_ms"] == midnight - 60_000
+    assert after["capture_bucket_ms"] == midnight
+    assert before["eligible_for_order_flow_replay"] is True
+    assert after["eligible_for_order_flow_replay"] is True
+    assert before["delta"] == pytest.approx(2.0)
+    assert after["delta"] == pytest.approx(-1.0)
+    assert before["cvd_value"] == pytest.approx(2.0)
+    assert after["cvd_value"] == pytest.approx(1.0)
+    assert after["cvd_scope"] == "SINCE_CAPTURE_SEED"
+    assert after["stream_session_count"] == 2
+    assert after["depth_is_continuous"] is True
+    assert after["depth_snapshot_update_id"] == 500
+    assert before["session_delta"] is None
+    assert after["session_delta"] is None
+    assert after["session_delta_coverage_complete"] is False
+    assert after["session_delta_scope"] == "UTC_SESSION_START_ANCHOR_REQUIRED"
+    assert after["session_delta_is_full_session"] is False

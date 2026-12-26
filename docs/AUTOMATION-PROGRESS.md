@@ -2287,3 +2287,38 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 - The Binance connected public-data integration independently returned Spot exchangeInfo with 1,389 TRADING Spot-eligible symbols and USDⓈ-M exchangeInfo with 554 symbols matching the product's documented TRADING + PERPETUAL + underlyingType=COIN + USDT/USDC filter. It also returned bounded BTCUSDT Spot/USDⓈ-M aggTrades and L2 snapshots, plus USDⓈ-M mark/funding and open-interest responses. This confirms endpoint reachability from the connector context only; it does not validate QUANTNEX's GitHub runner or local app provider path.
 - The connector exchangeInfo/trade timestamps were approximately 4–5 minutes ahead of the automation run clock during this spot-check. Those observations were therefore not used as fresh execution inputs or as signal-quality evidence. The GitHub Actions runner's USDⓈ-M HTTP 451 remains an independent environment-specific blocker.
 - CI passing validates the existing test suite plus the new deterministic replay test; it does not establish out-of-sample expectancy, profitability, full-session capture, or all-market live coverage.
+
+
+## Automation Run 15 — C47 merge verification and C48 continuation (2026-12-26)
+
+### Repository and prior work audit
+- Current main was inspected from GitHub immediately before this update: `a8a7e07f27d634cf783054908a99c83070ab8488`; no repository-scoped open issues were returned.
+- PR #365 was re-reviewed against its exact head `3bcf6e6244723120134530996d1ac3bcff2f3cf0`. It changed only `backend/tests/test_order_flow_replay.py` and this progress file (83 additions, no deletions). The test's assertions cover two UTC-minute checkpoints, aggTrade aggressor delta (+2 then -1), seed-scoped CVD (+2 then +1), depth re-bootstrap after reconnect, and refusal to call that partial seed a full UTC session delta.
+- All final-head required GitHub Actions jobs were green on the PR head: Backend CI, Backend/Web CI (Python 3.12 and 3.14, Web check). The runs were #51746438555 and #51746438584. The earlier head #88df607 checks also passed, but merge approval was based on the actual PR head #3bcf6e checks.
+- Full PR file list and patches were inspected. No production signal logic, strategy threshold, secret, broker order route or live trading permission was changed.
+- PR [#365](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/365) was squash-merged after the exact-head CI and mergeability checks. Merge commit: `d08d94bab03e01193113cbc2f17969d9aee960d1`. GitHub's main ref was then re-read and confirmed to point to that merge commit, with prior main `a8a7e07f27d634cf783054908a99c83070ab8488` as its parent.
+
+### Post-merge checks
+- Backend CI and Backend/Web CI were automatically queued on the new main merge SHA as runs [#51910926797](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51910926797) and [#51910926801](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51910926801). They were still queued at the time of this checkpoint; no post-merge pass is claimed yet.
+- Telegram update notification run #51910926796 was also queued. It is not a code acceptance check.
+- The scheduled live smoke workflow is enabled and remains a rotating sample workflow, not an exhaustive full-universe scan. Latest retrieved completed run was #51748995509 (2026-12-25 07:39 UTC), conclusion success. Its workflow job completed all steps, but its detailed artifact/log metrics were not independently retrieved in this run; no fresh signal or scan coverage counts are claimed from it.
+- The workflow definition calls `smoke_signal_engine.py --universe-sample-size 20 --usdm-universe-sample-size 20`. The script and workflow were inspected on main. This is sampled dynamic-universe health checking, not proof that every pair is evaluated each cycle or that strategy expectancy is positive.
+
+### Independent Binance public metadata check
+- The connected Binance public Spot exchange metadata endpoint returned 1,389 symbols with `status=TRADING` in this observation (3,736 total metadata entries). Symbol-specific PRICE_FILTER, LOT_SIZE, MARKET_LOT_SIZE and NOTIONAL filters are present in the response and must remain instrument-specific; do not replace them with a common precision assumption.
+- The connected USDⓈ-M metadata response returned 838 TRADING symbols (983 total entries). However, its reported serverTime was materially older than the Spot response during this check (roughly 22 hours). Treat this Futures response as stale and do not use it as current-market availability evidence. The prior GitHub runner smoke reports USDⓈ-M HTTP 451. Do not claim verified live USDⓈ-M scan coverage from either result.
+- COIN-M remains unsupported by the product's documented signal path. Spot is the verified dynamic-universe priority; USDⓈ-M remains a separate, incomplete/manual analysis path and must not be represented as part of a successful live automatic signal universe.
+- Binance's current public documentation confirms that public market streams do not require API keys and distinguishes Spot, USDⓈ-M routed WebSocket paths and COIN-M endpoints. Aggregate trade streams carry taker-side information, not a consolidated all-venue quoted bid/ask footprint. See [Binance market streams](https://developers.binance.me/en/docs/products/caas/market-data-streams), [Spot public market-data endpoints](https://github.com/binance/binance-spot-api-docs/blob/master/faqs/market_data_only.md), and [Spot aggTrade stream semantics](https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md).
+
+### C48 — next engineering priorities
+1. Wait for and inspect post-merge runs #51910926797 and #51910926801 on exact main SHA `d08d94bab03e01193113cbc2f17969d9aee960d1`; fix any failure on a new focused branch, never by weakening data gates.
+2. Continue the Spot research capture/replay work: verify multi-minute and multi-session archive cadence, expected checkpoint coverage, seed stability, reconnect handling, and explicit UTC session-prefix completeness. A seed-scoped CVD must never be labelled full-session delta.
+3. Extend replay-derived long/short cases through the actual signal decision contract with order-flow provenance and execution-cost vetoes. Add negative fixtures for missing intervals, sequence gaps, stale depth, contradictory delta, wide spread and partial/non-fill assumptions.
+4. Build chronological walk-forward and method-ablation evaluation against the candle-only baseline. Report sample size, trade count, win rate, expectancy, profit factor, drawdown and costs only when the archive and execution assumptions support them. No profitability improvement is currently established.
+5. Keep Spot as the only verified dynamic automatic market universe. Reassess USDⓈ-M only after a fresh authoritative metadata/market-data path is available from the actual runner and its entry contract supports validated LIMIT/non-fill simulation. COIN-M remains unsupported.
+6. Preserve read-only public data and paper-only behavior; do not enable real orders or increase scan concurrency without rate-limit, data-freshness and latency evidence.
+
+### Validation boundary
+- This run had GitHub and connected public market-data access but no local QUANTNEX checkout or local pytest runtime. No local tests are claimed.
+- The C47 replay test is deterministic synthetic replay evidence, not a live trade and not backtest/OOS performance evidence.
+- Main post-merge CI was queued, not yet completed at the time this document was authored.

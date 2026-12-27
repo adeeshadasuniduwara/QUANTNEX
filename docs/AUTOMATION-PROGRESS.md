@@ -2328,3 +2328,34 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 - Backend CI run [#51910926797](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51910926797) completed successfully on merge SHA `d08d94bab03e01193113cbc2f17969d9aee960d1`; its test and schema jobs passed.
 - Backend/Web CI run [#51910926801](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51910926801) completed successfully on the same merge SHA; Python 3.12 and 3.14 backend test jobs and the Web check all passed.
 - These are post-merge checks for C47. They do not establish replay archive completeness, live trade generation or out-of-sample profitability.
+
+
+## Automation Run 16 — fresh Spot smoke audit and C48 continuation (2026-12-27)
+
+### Current repository and PR checkpoint
+- Re-read current `main`: `d08d94bab03e01193113cbc2f17969d9aee960d1` (C47 merge).
+- PR [#366](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/366) remains open, base `main` at that SHA, head `441a8862a0cd7a1e81661fb202873c8d032afafc`, mergeable, one intended file (`docs/AUTOMATION-PROGRESS.md`). Its current patch is documentation-only; no PR-head Actions runs were returned for that head at this inspection. Do not merge until the updated final head has required CI and the one-file diff is reviewed.
+- Repository-scoped open issue search returned no issues. The open PR list includes #366 and older unrelated/unmerged feature PRs; they were not modified.
+
+### Latest retrieved scheduled live smoke evidence — run #43
+- GitHub Actions run [#51914265151](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/51914265151), created 2026-12-26, completed successfully. Its single job and every step completed.
+- The runner discovered **1,389 eligible Binance Spot symbols** and scanned a rotating sample of 20. All 20 returned WAIT (scores 3–7/10), with zero Spot provider/error failures and zero insufficient-history skips. This is not an exhaustive scan and not evidence of a valid live setup.
+- The independent BTCUSDT Spot Order Flow probe was READY with 1,000 aggTrades, delta ratio +0.1039, spread 0.002041 bps, depth imbalance -0.9132 and CVD +1.833 with scope `SINCE_STATE_SEED`. This is a bounded state-seed observation, not full UTC-session CVD or a validated entry signal.
+- USDⓈ-M returned HTTP 451 from the GitHub runner. No Futures symbols were scanned; the successful overall workflow means this restriction was handled explicitly, not that Futures validation passed. COIN-M remains unsupported.
+- No later scheduled run for 2026-12-27 was returned by the available commit/event lookup during this run; do not infer a fresh run from the prior day's result.
+
+### Independent Binance public-data clock and metadata check
+- The connected public Spot `exchangeInfo` endpoint returned symbol-specific filters (PRICE_FILTER, LOT_SIZE, MARKET_LOT_SIZE and NOTIONAL) and a serverTime about 40 seconds ahead of this run's reference clock. The Spot aggTrade sample was about 45 seconds ahead. Treat these Spot timestamps as clock-skewed/future-dated for freshness-sensitive signal/order-flow decisions; do not use them to validate current signal eligibility until the runtime clock-skew policy is checked. Preserve per-symbol exchange filters; no common precision assumption is safe.
+- The connected USDⓈ-M `exchangeInfo` response was approximately 23 hours older than the current Spot response. It is stale and is not evidence of current Futures universe coverage. This reinforces the runner's HTTP 451 blocker; no USDⓈ-M live-coverage claim is made.
+- This connector observation is independent of QUANTNEX's GitHub runner and local app. It does not substitute for the runner's own provider test.
+
+### C48 next engineering steps
+1. Investigate and test the runtime clock-skew/future-timestamp rejection path for Binance Spot REST and WebSocket events. Preserve fail-closed behaviour; record server/local offset and reject events beyond a bounded tolerance rather than silently treating future data as fresh.
+2. Continue multi-minute/multi-session Spot raw-event capture with expected checkpoint cadence, stable CVD seed, reconnect recovery, and explicit UTC session-prefix completeness. Report missing intervals and archive coverage, not only emitted snapshots.
+3. Extend replay-derived long and short cases through the actual signal contract with entry/SL/TP, method evidence, order-flow provenance, costs, expiry and duplicate protection. Add wide-spread, stale/future trade/depth, capture-gap, sequence-gap, contradictory-delta and limit partial/non-fill veto cases.
+4. Run chronological walk-forward baseline/ablation analysis only after archive completeness is demonstrated; include fees, spread, slippage and conservative limit fills. No strategy profitability or incremental predictive uplift is established.
+5. Keep automatic dynamic coverage scoped to verified Spot. USDⓈ-M remains unavailable on the GitHub runner (HTTP 451) and COIN-M unsupported; do not broaden coverage claims based on stale connector metadata.
+
+### Validation boundary
+- This run inspected GitHub source, PR metadata/patch, Actions logs and public Binance data, but no local QUANTNEX checkout or local pytest runtime was available. No local test pass is claimed.
+- No code, strategy threshold, execution route, credential, API permission or live-trading setting changed in this update. No order was placed.

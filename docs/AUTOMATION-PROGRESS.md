@@ -2359,3 +2359,8 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 ### Validation boundary
 - This run inspected GitHub source, PR metadata/patch, Actions logs and public Binance data, but no local QUANTNEX checkout or local pytest runtime was available. No local test pass is claimed.
 - No code, strategy threshold, execution route, credential, API permission or live-trading setting changed in this update. No order was placed.
+
+
+### Run 16 PR-head correction
+- The preceding Run 16 checkpoint records the pre-update PR head (441a8862a0cd7a1e81661fb202873c8d032afafc) as context. The progress-file append itself then created commit 7490f2b097b5f9d29a2bdff596ca7e9b62171280, which is the PR #366 head at the time of this correction.
+- Fresh compare against main at d08d94bab03e01193113cbc2f17969d9aee960d1: 3 commits ahead, 0 behind; exactly one changed file, docs/AUTOMATION-PROGRESS.md (72 additions, 0 deletions). PR remains open and mergeable. No PR-head Actions runs were returned for head 7490f2b097b5f9d29a2bdff596ca7e9b62171280; no CI pass or merge is claimed.

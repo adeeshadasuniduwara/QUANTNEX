@@ -2319,3 +2319,32 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 ### Validation boundary
 - No local QUANTNEX checkout or pytest runtime was available in this automation environment; no local test result is claimed.
 - No signal-engine source, thresholds, credentials, exchange permissions or execution routes were changed. No order was placed. This checkpoint is documentation-only and does not represent a completed signal-engine milestone.
+
+
+
+## Automation Run 18 — Jan 1, 2027 live-provider freshness audit (C48 continuation)
+
+### Repository and workflow checkpoint
+- Re-read `main` at `d08d94bab03e01193113cbc2f17969d9aee960d1`; this remains the latest main commit returned by repository commit search.
+- No repository-scoped open issues were returned.
+- Open PR [#367](https://github.com/adeeshadasuniduwara/QUANTNEX/pull/367) remains a one-file documentation-only change, base main at `d08d94bab03e01193113cbc2f17969d9aee960d1`, head `dfefeae70919d9c9f436be97da51f07ba0780932`, reported mergeable. Exact-head PR workflow lookup returned zero runs. Do not merge without required checks on the final head.
+- The latest available scheduled smoke run is [run #48](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/52927241579), created 2026-12-31 07:56:40 UTC on main `d08d94b`. Its job completed successfully. No newer scheduled run was returned in this audit.
+- Run #48 log: 1,389 eligible Spot pairs discovered; 20 rotating Spot scans completed, all 20 WAIT, zero Spot provider errors/skips. The independent USDCUSDT Spot order-flow probe was READY with 1,000 aggTrades, delta ratio -0.6119, spread 0.1998 bps, depth imbalance -0.2908, and CVD scope `SINCE_STATE_SEED`. USDⓈ-M returned HTTP 451 from the GitHub runner; no Futures scan was performed. The green workflow means the script handled the provider restriction and Spot checks; it is not a successful Futures validation, live-signal proof, full-universe scan, or profitability evidence.
+
+### Fresh connected Binance public-data check
+- Spot `exchangeInfo` response server time: `1798785777536` ms (2027-01-01 06:42:57 UTC). Of 3,736 metadata rows, 1,383 passed the repository-style active Spot eligibility filter (`TRADING`, `isSpotTradingAllowed=true`, alphanumeric symbol equal to base+quote). The 1,389 status count includes rows not necessarily eligible under the stricter permission and symbol filter. This live count differs from the prior 1,389 eligible observation; universe counts are dynamic.
+- USDⓈ-M `exchangeInfo` reported server time `1798703675466` ms and 554 rows under the product's existing crypto perpetual filter (TRADING + PERPETUAL + underlyingType=COIN + USDT/USDC quote). COIN-M `exchangeInfo` reported the same server time and 20 active crypto perpetuals. Their reported server time is approximately 22h 48m behind the contemporaneous Spot server time, so these Futures metadata results are stale and are not accepted as current universe/freshness evidence.
+- A fresh Spot BTCUSDT aggTrade sample (10 rows) and 20-level REST depth snapshot were returned. Buyer-is-maker flags were present; `m=false` denotes buyer-initiated/taker-buy and `m=true` seller-initiated/taker-sell. The sample is too small and is not a continuous stream; it cannot establish a reliable CVD/session delta, depth sequence continuity, fill probability, or a trading setup. L2 is displayed resting liquidity, not executed bid/ask volume.
+- The Binance developer docs describe Spot public market-data endpoints/streams and USDⓈ-M aggregate trades/depth, with REST request weights and bounded aggTrade history. See the current references: [Spot public market-data-only endpoints](https://github.com/binance/binance-spot-api-docs/blob/master/faqs/market_data_only.md), [USDⓈ-M REST market data](https://developers.binance.info/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data), and [USDⓈ-M market streams](https://developers.binance.info/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/market).
+
+### C48 next engineering gate
+1. Add/verify explicit server-time skew and future-event rejection for both REST and WebSocket timestamps; fail closed when exchange metadata or events are stale or materially future-dated. Include deterministic boundary tests.
+2. Restore a fresh scheduled smoke run and retain the raw job evidence. The workflow's current 20-pair rotating sample is a health check, not exhaustive scanning.
+3. Validate multi-session Spot capture completeness (trade-ID continuity, UTC session-start anchoring, reconnect backfill, depth snapshot/diff continuity, queue overflow and missing interval accounting).
+4. Extend deterministic replay through the actual signal payload for both BUY and SELL, including MARKET/LIMIT decision, invalidation stop, multiple targets, net-of-cost R:R, exchange filters, expiry and duplicate protection.
+5. Run chronological walk-forward and method ablations against the candle-only baseline only after archive coverage is adequate. Include fees, spread, slippage and limit non-fill/partial-fill assumptions. Do not claim predictive uplift or profitability without sufficient independent evidence.
+6. Keep current verified support claims scoped: dynamic Binance Spot discovery and Spot order-flow adapter exist; USDⓈ-M has a separate partial path but the runner currently returns HTTP 451 and this connector's latest metadata timestamp was stale; COIN-M remains unsupported by QUANTNEX signal adapters. Never place live orders.
+
+### Validation boundary
+- No local checkout or pytest runtime was available in this automation execution; no local test result is claimed.
+- No production signal code, strategy thresholds, credentials, exchange permissions or order paths changed in this run. No orders were placed. This is a documentation checkpoint only, not completion of C48 or the signal-engine milestone.

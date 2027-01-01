@@ -269,6 +269,10 @@ class BinanceSpotOrderFlowStream:
             )
             if not isinstance(rows, list) or not rows:
                 raise BinanceSpotOrderFlowStreamError("Aggregate-trade backfill returned no rows.")
+            for row in rows:
+                if not isinstance(row, dict):
+                    raise BinanceSpotOrderFlowStreamError("Aggregate-trade backfill contains a malformed row.")
+                self._validate_event_timestamp(row.get("T"), label="Aggregate-trade backfill")
             before = self.trade_state.last_agg_trade_id
             try:
                 result = self.trade_state.apply_backfill(rows)
@@ -485,6 +489,9 @@ class BinanceSpotOrderFlowStream:
             for row in buffered_trades:
                 await self._apply_trade_row(client, row, source="WEBSOCKET_BUFFER")
 
+            for depth_event in buffered_depth:
+                if depth_event.get("E") is not None:
+                    self._validate_event_timestamp(depth_event.get("E"), label="Buffered depth update")
             try:
                 bridge_result = self.depth_book.load_snapshot(
                     depth.get("lastUpdateId"),

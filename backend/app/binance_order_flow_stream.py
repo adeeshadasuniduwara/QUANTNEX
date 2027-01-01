@@ -178,7 +178,10 @@ class BinanceSpotOrderFlowStream:
         clock = now or datetime.now(timezone.utc)
         if not isinstance(clock, datetime) or clock.tzinfo is None or clock.utcoffset() is None:
             raise BinanceSpotOrderFlowStreamError("Event timestamp validation requires a timezone-aware clock.")
-        event_at = datetime.fromtimestamp(event_time_ms / 1000, timezone.utc)
+        try:
+            event_at = datetime.fromtimestamp(event_time_ms / 1000, timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            raise BinanceSpotOrderFlowStreamError(f"{label} timestamp is outside the supported UTC range.") from None
         future_seconds = (event_at - clock.astimezone(timezone.utc)).total_seconds()
         if future_seconds > self.max_future_event_skew_seconds:
             raise BinanceSpotOrderFlowStreamError(
@@ -187,7 +190,7 @@ class BinanceSpotOrderFlowStream:
             )
         return event_time_ms
 
-    def _queue_capture_event(self, event_type: str, payload: dict[str, Any], source: str) -> None
+    def _queue_capture_event(self, event_type: str, payload: dict[str, Any], source: str) -> None:
         if len(self.capture_events) >= self.max_buffered_events:
             self.capture_gap_detected = True
             self.capture_gap_session_id = self.stream_session_id

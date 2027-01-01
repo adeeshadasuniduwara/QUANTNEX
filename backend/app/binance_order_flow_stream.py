@@ -90,6 +90,7 @@ class BinanceSpotOrderFlowStream:
         websocket_factory: Callable[..., Any] = connect,
         max_trade_age_seconds: float = 15.0,
         max_depth_age_seconds: float = 5.0,
+        max_future_event_skew_seconds: float = 2.0,
         max_recent_trades: int = DEFAULT_TRADE_LIMIT,
         max_buffered_events: int = DEFAULT_MAX_BUFFERED_EVENTS,
         max_backfill_pages: int = 50,
@@ -104,10 +105,13 @@ class BinanceSpotOrderFlowStream:
             tick = float(tick_size)
             trade_age = float(max_trade_age_seconds)
             depth_age = float(max_depth_age_seconds)
+            future_skew = float(max_future_event_skew_seconds)
         except (TypeError, ValueError, OverflowError):
             raise BinanceSpotOrderFlowStreamError("Tick size and freshness limits must be numeric.") from None
         if not all(math.isfinite(value) and value > 0 for value in (tick, trade_age, depth_age)):
             raise BinanceSpotOrderFlowStreamError("Tick size and freshness limits must be finite and positive.")
+        if not math.isfinite(future_skew) or future_skew < 0:
+            raise BinanceSpotOrderFlowStreamError("Future event timestamp tolerance must be finite and non-negative.")
         if not all(
             isinstance(value, int) and not isinstance(value, bool) and value > 0
             for value in (max_recent_trades, max_buffered_events, max_backfill_pages)
@@ -122,6 +126,7 @@ class BinanceSpotOrderFlowStream:
         self.tick_size = str(tick_size)
         self.max_trade_age_seconds = trade_age
         self.max_depth_age_seconds = depth_age
+        self.max_future_event_skew_seconds = future_skew
         self.max_recent_trades = max_recent_trades
         self.max_buffered_events = max_buffered_events
         self.max_backfill_pages = max_backfill_pages
@@ -161,20 +166,38 @@ class BinanceSpotOrderFlowStream:
         self.recent_trades.append(dict(row))
         self._recent_trade_ids.add(trade_id)
 
-    def _queue_capture_event(self, event_type: str, payload: dict[str, Any], source: str) -> None:
+    def _validate_event_timestamp(self, stamp: Any, *, now: datetime | None = None, label: str) -> int:
+        if isinstance(stamp, bool):
+            raise BinanceSpotOrderFlowStreamError(f"{label} timestamp must be an integer millisecond value.")
+        try:
+            event_time_ms = int(stamp)
+        except (TypeError, ValueError, OverflowError):
+            raise BinanceSpotOrderFlowStreamError(f"{label} timestamp is invalid.") from None
+        if str(event_time_ms) != str(stamp).strip() or event_time_ms <= 0:
+            raise BinanceSpotOrderFlowStreamError(f"{label} timestamp is invalid.")
+        clock = now or datetime.now(timezone.utc)
+        if not isinstance(clock, datetime) or clock.tzinfo is None or clock.utcoffset() is None:
+            raise BinanceSpotOrderFlowStreamError("Event timestamp validation requires a timezone-aware clock.")
+        event_at = datetime.fromtimestamp(event_time_ms / 1000, timezone.utc)
+        future_seconds = (event_at - clock.astimezone(timezone.utc)).total_seconds()
+        if future_seconds > self.max_future_event_skew_seconds:
+            raise BinanceSpotOrderFlowStreamError(
+                f"{label} timestamp is {future_seconds:.3f}s in the future; "
+                f"tolerance is {self.max_future_event_skew_seconds:.3f}s."
+            )
+        return event_time_ms
+
+    def _queue_capture_event(self, event_type: str, payload: dict[str, Any], source: str) -> None
         if len(self.capture_events) >= self.max_buffered_events:
             self.capture_gap_detected = True
             self.capture_gap_session_id = self.stream_session_id
             raise BinanceSpotOrderFlowStreamError("Raw Order Flow capture queue overflowed; event continuity cannot be guaranteed.")
         stamp = payload.get("T") if event_type == "aggTrade" else payload.get("E") if event_type == "depthUpdate" else int(datetime.now(timezone.utc).timestamp() * 1000)
         try:
-            event_time_ms = int(stamp)
-        except (TypeError, ValueError, OverflowError):
+            event_time_ms = self._validate_event_timestamp(stamp, label=f"{event_type} capture")
+        except BinanceSpotOrderFlowStreamError:
             self.capture_rejected_events += 1
-            return
-        if event_time_ms <= 0:
-            self.capture_rejected_events += 1
-            return
+            raise
         self.capture_events.append({
             "symbol": self.symbol, "event_type": event_type,
             "event_time_ms": event_time_ms,
@@ -266,11 +289,15 @@ class BinanceSpotOrderFlowStream:
             f"Aggregate-trade gap remains after {self.max_backfill_pages} bounded backfill pages."
         )
 
-    async def _apply_trade_row(self, client: httpx.AsyncClient, row: dict[str, Any], *, source: str = "WEBSOCKET") -> str:
+    async def _apply_trade_row(
+        self, client: httpx.AsyncClient, row: dict[str, Any], *,
+        source: str = "WEBSOCKET", now: datetime | None = None,
+    ) -> str:
         if not isinstance(row, dict):
             raise BinanceSpotOrderFlowStreamError("Aggregate-trade event is not an object.")
         if row.get("s") is not None and str(row.get("s")).upper() != self.symbol:
             raise BinanceSpotOrderFlowStreamError("Aggregate-trade event symbol does not match subscription.")
+        self._validate_event_timestamp(row.get("T"), now=now, label="Aggregate trade")
         if self.trade_state.gap_detected:
             await self._recover_trade_gap(client)
         try:
@@ -288,7 +315,11 @@ class BinanceSpotOrderFlowStream:
             self._queue_capture_event("aggTrade", row, source)
         return result
 
-    def _apply_depth_event(self, event: dict[str, Any]) -> str:
+    def _apply_depth_event(self, event: dict[str, Any], *, now: datetime | None = None) -> str:
+        if not isinstance(event, dict):
+            raise BinanceSpotOrderFlowStreamError("Depth event must be an object.")
+        if event.get("E") is not None:
+            self._validate_event_timestamp(event.get("E"), now=now, label="Depth update")
         result = self.depth_book.apply_diff(event)
         if result == "APPLIED":
             self.depth_observed_at = datetime.now(timezone.utc)

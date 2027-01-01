@@ -104,6 +104,31 @@ def test_stream_recovers_trade_id_gap_with_bounded_rest_backfill(monkeypatch):
     assert [int(row["a"]) for row in stream.recent_trades] == [100, 101, 102, 103]
 
 
+def test_stream_rejects_future_backfill_before_cvd_mutation(monkeypatch):
+    now = datetime.now(timezone.utc)
+    stream = BinanceSpotOrderFlowStream("BTCUSDT", "0.1")
+    first = trade(100, 100, 1, now - timedelta(seconds=5), False)
+    stream.trade_state.begin_stream_seed(first["a"], first["T"])
+    assert asyncio.run(stream._apply_trade_row(object(), first, now=now)) == "APPLIED"
+    before = stream.trade_state.snapshot()
+
+    async def fake_public(_client, _path, _params):
+        return [
+            trade(101, 101, 2, now + timedelta(seconds=10), False),
+            trade(102, 102, 1, now - timedelta(seconds=1), True),
+        ], "fixture"
+
+    monkeypatch.setattr(stream_module, "get_binance_public_json", fake_public)
+    future = trade(102, 102, 1, now - timedelta(seconds=1), True)
+    with pytest.raises(BinanceSpotOrderFlowStreamError, match="future"):
+        asyncio.run(stream._apply_trade_row(object(), future, now=now))
+
+    after = stream.trade_state.snapshot()
+    assert after["last_agg_trade_id"] == before["last_agg_trade_id"] == 100
+    assert after["cvd_value"] == before["cvd_value"]
+    assert [row["a"] for row in stream.recent_trades] == [100]
+
+
 def test_depth_gap_invalidates_stream_book_and_requires_resnapshot():
     stream = BinanceSpotOrderFlowStream("BTCUSDT", "0.1")
     stream.depth_book.load_snapshot(200, [["100", "2"]], [["100.1", "2"]])

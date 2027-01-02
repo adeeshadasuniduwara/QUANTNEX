@@ -62,7 +62,8 @@ def test_stream_snapshot_waits_for_depth_sequence_bridge_then_exposes_stream_cvd
     assert before_bridge["order_flow"] is None
 
     assert stream._apply_depth_event({
-        "U": 201, "u": 201, "b": [["100", "3"]], "a": [],
+        "U": 201, "u": 201, "E": int(now.timestamp() * 1000),
+        "b": [["100", "3"]], "a": [],
     }) == "APPLIED"
     ready = stream.snapshot()
     assert ready["signal_ready"] is True
@@ -125,7 +126,11 @@ def test_stream_rejects_future_backfill_before_cvd_mutation(monkeypatch):
 
     after = stream.trade_state.snapshot()
     assert after["last_agg_trade_id"] == before["last_agg_trade_id"] == 100
-    assert after["cvd_value"] == before["cvd_value"]
+    # The open ID gap deliberately masks public CVD until recovery; compare the
+    # retained observed accumulator and assert the unsafe value is not exposed.
+    assert after["cumulative_delta_observed"] == before["cumulative_delta_observed"]
+    assert after["cvd_value"] is None
+    assert after["gap_detected"] is True
     assert [row["a"] for row in stream.recent_trades] == [100]
 
 
@@ -187,6 +192,7 @@ def test_bootstrap_buffers_live_trade_and_depth_events_until_rest_snapshot_is_re
     live_trade = {**trade(101, 100.1, 1, now - timedelta(seconds=1), False), "e": "aggTrade"}
     depth_event = {
         "e": "depthUpdate", "s": "BTCUSDT", "U": 201, "u": 201,
+        "E": int(now.timestamp() * 1000),
         "b": [["100", "3"]], "a": [],
     }
     messages = [

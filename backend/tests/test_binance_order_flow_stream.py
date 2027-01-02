@@ -62,7 +62,8 @@ def test_stream_snapshot_waits_for_depth_sequence_bridge_then_exposes_stream_cvd
     assert before_bridge["order_flow"] is None
 
     assert stream._apply_depth_event({
-        "U": 201, "u": 201, "b": [["100", "3"]], "a": [],
+        "U": 201, "u": 201, "E": int(now.timestamp() * 1000),
+        "b": [["100", "3"]], "a": [],
     }) == "APPLIED"
     ready = stream.snapshot()
     assert ready["signal_ready"] is True
@@ -104,6 +105,35 @@ def test_stream_recovers_trade_id_gap_with_bounded_rest_backfill(monkeypatch):
     assert [int(row["a"]) for row in stream.recent_trades] == [100, 101, 102, 103]
 
 
+def test_stream_rejects_future_backfill_before_cvd_mutation(monkeypatch):
+    now = datetime.now(timezone.utc)
+    stream = BinanceSpotOrderFlowStream("BTCUSDT", "0.1")
+    first = trade(100, 100, 1, now - timedelta(seconds=5), False)
+    stream.trade_state.begin_stream_seed(first["a"], first["T"])
+    assert asyncio.run(stream._apply_trade_row(object(), first, now=now)) == "APPLIED"
+    before = stream.trade_state.snapshot()
+
+    async def fake_public(_client, _path, _params):
+        return [
+            trade(101, 101, 2, now + timedelta(seconds=10), False),
+            trade(102, 102, 1, now - timedelta(seconds=1), True),
+        ], "fixture"
+
+    monkeypatch.setattr(stream_module, "get_binance_public_json", fake_public)
+    future = trade(102, 102, 1, now - timedelta(seconds=1), True)
+    with pytest.raises(BinanceSpotOrderFlowStreamError, match="future"):
+        asyncio.run(stream._apply_trade_row(object(), future, now=now))
+
+    after = stream.trade_state.snapshot()
+    assert after["last_agg_trade_id"] == before["last_agg_trade_id"] == 100
+    # The open ID gap deliberately masks public CVD until recovery; compare the
+    # retained observed accumulator and assert the unsafe value is not exposed.
+    assert after["cumulative_delta_observed"] == before["cumulative_delta_observed"]
+    assert after["cvd_value"] is None
+    assert after["gap_detected"] is True
+    assert [row["a"] for row in stream.recent_trades] == [100]
+
+
 def test_depth_gap_invalidates_stream_book_and_requires_resnapshot():
     stream = BinanceSpotOrderFlowStream("BTCUSDT", "0.1")
     stream.depth_book.load_snapshot(200, [["100", "2"]], [["100.1", "2"]])
@@ -116,6 +146,45 @@ def test_depth_gap_invalidates_stream_book_and_requires_resnapshot():
     assert stream.depth_book.snapshot()["asks"] == []
 
 
+def test_stream_rejects_future_agg_trade_before_cvd_or_recent_trade_mutation():
+    now = datetime.now(timezone.utc)
+    stream = BinanceSpotOrderFlowStream("BTCUSDT", "0.1")
+    first = trade(50, 100, 2, now - timedelta(seconds=1), False)
+    stream.trade_state.begin_stream_seed(first["a"], first["T"])
+    assert asyncio.run(stream._apply_trade_row(object(), first, now=now)) == "APPLIED"
+    before = stream.trade_state.snapshot()
+
+    future = trade(51, 101, 3, now + timedelta(seconds=10), False)
+    with pytest.raises(BinanceSpotOrderFlowStreamError, match="future"):
+        asyncio.run(stream._apply_trade_row(object(), future, now=now))
+
+    after = stream.trade_state.snapshot()
+    assert after["last_agg_trade_id"] == before["last_agg_trade_id"] == 50
+    assert after["cvd_value"] == before["cvd_value"]
+    assert [row["a"] for row in stream.recent_trades] == [50]
+    assert stream.capture_rejected_events == 0
+
+
+def test_stream_rejects_future_depth_update_before_book_mutation():
+    now = datetime.now(timezone.utc)
+    stream = BinanceSpotOrderFlowStream("BTCUSDT", "0.1")
+    stream.depth_book.load_snapshot(
+        200, [["100", "2"]], [["100.1", "2"]]
+    )
+
+    with pytest.raises(BinanceSpotOrderFlowStreamError, match="future"):
+        stream._apply_depth_event({
+            "U": 201, "u": 201, "E": int((now + timedelta(seconds=10)).timestamp() * 1000),
+            "b": [["100", "3"]], "a": [],
+        }, now=now)
+
+    after = stream.depth_book.snapshot()
+    assert after["valid"] is True
+    assert after["last_update_id"] == 200
+    assert after["bids"][0] == ["100", "2"]
+    assert after["asks"][0] == ["100.1", "2"]
+
+
 def test_bootstrap_buffers_live_trade_and_depth_events_until_rest_snapshot_is_ready(monkeypatch):
     now = datetime.now(timezone.utc)
     stream = BinanceSpotOrderFlowStream("BTCUSDT", "0.1")
@@ -123,6 +192,7 @@ def test_bootstrap_buffers_live_trade_and_depth_events_until_rest_snapshot_is_re
     live_trade = {**trade(101, 100.1, 1, now - timedelta(seconds=1), False), "e": "aggTrade"}
     depth_event = {
         "e": "depthUpdate", "s": "BTCUSDT", "U": 201, "u": 201,
+        "E": int(now.timestamp() * 1000),
         "b": [["100", "3"]], "a": [],
     }
     messages = [

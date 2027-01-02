@@ -2287,3 +2287,38 @@ Scheduled smoke run [#26](https://github.com/adeeshadasuniduwara/QUANTNEX/action
 - The Binance connected public-data integration independently returned Spot exchangeInfo with 1,389 TRADING Spot-eligible symbols and USDⓈ-M exchangeInfo with 554 symbols matching the product's documented TRADING + PERPETUAL + underlyingType=COIN + USDT/USDC filter. It also returned bounded BTCUSDT Spot/USDⓈ-M aggTrades and L2 snapshots, plus USDⓈ-M mark/funding and open-interest responses. This confirms endpoint reachability from the connector context only; it does not validate QUANTNEX's GitHub runner or local app provider path.
 - The connector exchangeInfo/trade timestamps were approximately 4–5 minutes ahead of the automation run clock during this spot-check. Those observations were therefore not used as fresh execution inputs or as signal-quality evidence. The GitHub Actions runner's USDⓈ-M HTTP 451 remains an independent environment-specific blocker.
 - CI passing validates the existing test suite plus the new deterministic replay test; it does not establish out-of-sample expectancy, profitability, full-session capture, or all-market live coverage.
+
+
+## Automation Run 19 — C49 Spot order-flow future-timestamp hardening (2027-01-01)
+
+### Finding
+- Audited the live Spot stream path in backend/app/binance_order_flow_stream.py. Candle freshness and the downstream trade normalizer already reject future timestamps, but the stream state machine applied aggregate trades to CVD before the downstream normalizer ran. A future-dated trade could therefore mutate the persistent in-memory CVD/ID state even though the later signal snapshot would reject its recent-trade metrics.
+- The same adapter applied depth diffs before validating the exchange event timestamp. REST gap-backfill rows and WebSocket depth events buffered during the initial REST snapshot bridge also needed to be checked before their respective state mutations.
+
+### C49 focused change
+- Added a configurable, finite, non-negative future-event skew tolerance (default 2 seconds) to the Spot stream adapter.
+- Validate aggregate-trade timestamps before AggTradeCvdState.ingest, depth event timestamps before applying a diff, REST gap-backfill timestamps before apply_backfill, and timestamped buffered depth updates before the REST snapshot/diff bridge mutates the local book.
+- Added deterministic tests for future live aggregate trades, future REST backfill rows and future depth updates. Each asserts that CVD/trade ID/recent-trade or depth-book state remains unchanged after rejection.
+- No score threshold, method weighting, entry selection, SL/TP, exchange filters, credentials, permissions or broker order path was changed.
+
+### Validation and PR gate
+- Focused branch: fix/spot-orderflow-reject-future-events-c49-20270101, created from main d08d94bab03e01193113cbc2f17969d9aee960d1.
+- Source: backend/app/binance_order_flow_stream.py; regression tests: backend/tests/test_binance_order_flow_stream.py; this continuation record: docs/AUTOMATION-PROGRESS.md.
+- No local QUANTNEX checkout or pytest runtime is available in this automation environment. No local test pass is claimed. Required Backend CI (Python 3.12/3.14 where configured), Web/combined checks and review of the final PR head are required before merge.
+- Inspect the full diff and run CI on the exact final head. Do not merge if any check is missing/failing, the PR base is stale, or any state mutation can occur before timestamp validation. The branch remains paper/read-only and does not place orders.
+
+### Next exact steps
+1. Finish reviewing the C49 patch and run exact-head CI; verify the three regression cases and all existing stream/bootstrap/backfill tests.
+2. If CI passes and the full diff is safe/mergeable against latest main, open/retain a Compare & Pull Request; merge only after all required checks are green, then verify main and post-merge CI.
+3. Add equivalent future/stale timestamp gates for the USDⓈ-M stream and REST paths only after auditing their event-time semantics and tests; current Futures provider access remains environment-dependent.
+4. Continue multi-session archive completeness and replay-to-signal BUY/SELL validation before chronological cost-aware ablations. No profitability or predictive-uplift claim is justified yet.
+
+
+### C49 CI failure analysis and correction (2027-01-02)
+- The first PR-head CI run on `66593505ad481bfe01841161a9700f0dbfce3e5f` failed on both Python 3.12 and 3.14 with 3 test failures (807 passed, 3 skipped). The failures were test-fixture/expectation issues exposed by the new guard, not a reason to relax the guard.
+- Two older depth fixtures omitted Binance's exchange-event timestamp `E`; the raw capture path now correctly requires a valid event timestamp. Updated those fixtures to include a current UTC millisecond timestamp.
+- The future-backfill regression assertion compared public `cvd_value` before and after a deliberately opened ID gap. The state machine correctly masks public CVD as null while a gap is unresolved. The test now compares `cumulative_delta_observed` (the retained accumulator) and explicitly asserts `cvd_value is None` and `gap_detected is True` after rejection.
+- Corrective test commit: `114e1b8546ae3d446cd54e152df61a59860000f1` on the existing C49 branch. CI must be rerun on this exact final head; no tests are claimed passing yet.
+- The Jan 2 scheduled live smoke run [#53111937786](https://github.com/adeeshadasuniduwara/QUANTNEX/actions/runs/53111937786) completed successfully: 1,389 eligible Spot pairs discovered, 20 rotating Spot pairs scanned, 20 WAIT, 0 provider errors, and one independent Spot order-flow probe ready. The probe was USDCUSDT with 1,000 aggTrades; its CVD scope was `SINCE_STATE_SEED`, not a complete session history. The Futures leg reported HTTP 451 and did not scan contracts.
+- A fresh connected Binance metadata lookup returned 3,736 Spot exchangeInfo rows, 983 USDⓈ-M rows and 30 COIN-M rows. Spot serverTime was fresh relative to this run; USDⓈ-M and COIN-M serverTime were approximately 46.9 hours older and are rejected as stale metadata. These connector observations do not override the GitHub runner's HTTP 451.
+- Exact next steps: rerun Backend CI and Backend/Web CI on the corrected C49 head; inspect schema/test step output; only merge after all required checks pass. Then investigate a safe local-network USDⓈ-M provider path and the public WebSocket route migration documented by Binance; do not claim Futures support based on stale metadata or connector-only reachability.
